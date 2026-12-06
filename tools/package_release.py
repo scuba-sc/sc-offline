@@ -61,8 +61,6 @@ import urllib.parse
 import zipfile
 from pathlib import Path
 
-from rust_dependency_notices import NOTICE_NAME, verify_staged_notices
-
 HERE = Path(__file__).resolve().parent
 SOURCE_DEFAULT = HERE.parent
 
@@ -76,6 +74,8 @@ def _load(name: str, file: str):
 
 
 manifest_tool = _load("release_manifest", "release-manifest.py")
+notice_tool = _load("rust_dependency_notices", "rust_dependency_notices.py")
+NOTICE_NAME = notice_tool.NOTICE_NAME
 stage_tool = _load("stage_release_plugins", "stage-release-plugins.py")
 
 # Files copied to the top of the folder: (source relative to --source, name in the package).
@@ -315,7 +315,7 @@ def build(args: argparse.Namespace) -> tuple[Path, Path]:
         if not notices.is_file() or notices.is_symlink():
             raise PackageError(f"{NOTICE_NAME}: --rust-notices must name a regular file")
         shutil.copyfile(notices, pkg / NOTICE_NAME)
-        verify_staged_notices(source / "launcher-rs", pkg)
+        notice_tool.verify_staged_notices(source / "launcher-rs", pkg)
         for src, name in TOP_FILES:
             shutil.copyfile(source / src, pkg / name)
         stage_data(source, pkg)
