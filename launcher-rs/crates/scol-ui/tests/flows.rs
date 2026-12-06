@@ -23,7 +23,7 @@ fn launcher_rs() -> PathBuf {
 
 fn corpus_zip(name: &str) -> PathBuf {
     launcher_rs()
-        .join("tests/zip-corpus/cases")
+        .join("tests/zip-corpus/generated")
         .join(format!("{name}.zip"))
 }
 

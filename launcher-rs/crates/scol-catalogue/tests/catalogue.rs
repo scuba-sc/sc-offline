@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Tests of the catalogue client. Synthetic only: indexes are made in memory and signed with the
 //! TEST key from `launcher-rs/tests/catalogue/golden/`, zips come from the shared corpus in
-//! `launcher-rs/tests/zip-corpus/cases/`, and fetching is a local fake. Not run in game.
+//! `launcher-rs/tests/zip-corpus/generated/`, and fetching is a local fake. Not run in game.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -41,7 +41,7 @@ fn golden(name: &str) -> PathBuf {
 
 fn corpus_zip(name: &str) -> PathBuf {
     launcher_rs()
-        .join("tests/zip-corpus/cases")
+        .join("tests/zip-corpus/generated")
         .join(format!("{name}.zip"))
 }
 

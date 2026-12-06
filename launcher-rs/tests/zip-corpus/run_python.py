@@ -4,6 +4,8 @@
 
     python run_python.py --sdk <sco-core>/sdk --checker <path to sco-plugin-check>
 
+Run generate.py first to create the shared generated/ archives.
+
 The checker is built from the same SDK checkout (see README.md). The Rust test
 `crates/scol-plugins/tests/corpus.rs` compares the Rust verifier with the same expected.tsv, so
 when both pass the two tools agree on every file.
@@ -86,11 +88,15 @@ def main():
     ran = skipped = 0
     for kind, name, verdict, code, min_python, desc in rows():
         if kind == "zip":
+            archive = HERE / "generated" / f"{name}.zip"
+            if not archive.is_file():
+                bad.append(f"zip {name}: missing; run generate.py before the parity check")
+                continue
             if min_python != "-" and sys.version_info[:2] < python_version_tuple(min_python):
                 skipped += 1
                 continue
             try:
-                verifier.verify_archive(str(HERE / "cases" / f"{name}.zip"), checker)
+                verifier.verify_archive(str(archive), checker)
                 got = "ok"
             except verifier.VerifyError:
                 got = "refuse"

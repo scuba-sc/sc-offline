@@ -684,6 +684,14 @@ jobs:
       - name: Build every crate (release, locked, build-machine paths remapped)
         shell: bash
         run: python ../tools/build_rust_release.py --target-dir target --out "$RUNNER_TEMP/rust-release"
+      - name: Generate test ZIPs and check corpus determinism
+        run: |
+          python tests/zip-corpus/generate.py --check-inputs
+          PYTHONHASHSEED=1 python tests/zip-corpus/generate.py
+          second="$(mktemp -d)"
+          trap 'rm -rf "$second"' EXIT
+          PYTHONHASHSEED=2 python tests/zip-corpus/generate.py --output "$second"
+          diff -qr tests/zip-corpus/generated "$second"
       - name: Test every crate (locked)
         run: cargo test --locked --workspace
       - name: Window self test (no window, no GPU; fixture index and TEST key, never a release build)
@@ -733,9 +741,6 @@ jobs:
         run: |
           python tools/check_launcher_mcp.py --exe launcher-rs/target/release/sc-offline.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Plugin zip corpus matches its generator
-        working-directory: .
-        run: python launcher-rs/tests/zip-corpus/generate.py --check
       - name: C++ launcher still matches the golden contract files the Rust crates load
         working-directory: .
         run: python tools/check_launcher_contract.py

@@ -13,8 +13,8 @@ pair that signed it:
   public on purpose. The tests also use it to sign the indexes they make in memory (tampered,
   expired, wrong sequence and so on). It must never be added to `PRODUCTION_KEYS`.
 
-The zip files the install tests use are the shared corpus in `../zip-corpus/cases/`
-(`good-minimal`, `good-lua-plugin`, `good-data-pack` and a hostile one). The tests read each zip's
-facts from the verifier and build the index entry from them, so they do not copy zip bytes here.
+The install tests use ZIPs generated into `../zip-corpus/generated/`; see
+[corpus setup](../zip-corpus/README.md) before running them. The tests read each ZIP's facts from the
+verifier and build the index entry from them, so they do not copy ZIP bytes here.
 
 `.gitattributes` keeps the golden files byte exact.

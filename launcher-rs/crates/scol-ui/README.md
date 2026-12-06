@@ -72,6 +72,8 @@ redistributed (eframe default features are off; `cargo deny check` of the worksp
 
 ## Tests
 
+Generate the [shared ZIP corpus](../../tests/zip-corpus/README.md) before running the crate tests.
+
 * `cargo test -p scol-ui` (add `--features fixtures` to match CI of the self test): locale tables and
   the missing-keys scan, the capability wording test, and `tests/flows.rs` (add zip and folder, hostile
   zip refused, remove, a running game blocks changes, catalogue install from a local folder, changed

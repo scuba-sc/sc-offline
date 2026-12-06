@@ -70,6 +70,7 @@ cd launcher-rs
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo build --release --workspace
+python tests/zip-corpus/generate.py
 cargo test --workspace
 cargo deny check
 ```
@@ -95,7 +96,6 @@ python tests/status/compare_status.py --cpp <C++ sc-offline.exe> --rust target/r
 python tests/play/compare_dryrun.py   --cpp <C++ sc-offline.exe> --rust target/release/sc-offline.exe
 python tests/play/real_standin.py     --rust target/release/sc-offline.exe --standin target/release/scol-play-standin.exe
 python tests/install/compare.py       --cpp <C++ sc-offline.exe> --rust target/release/examples/install_probe.exe   # after: cargo build --release -p scol-install --example install_probe
-python tests/zip-corpus/generate.py --check
 cargo run -p scol-ui --features fixtures -- --ui-self-test
 python ../tools/check_launcher_mcp.py --exe target/release/sc-offline.exe
 ```
