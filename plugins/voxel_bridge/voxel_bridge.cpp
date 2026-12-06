@@ -210,7 +210,10 @@ void Scan(const double feet[3],uint64_t now) {
         int d=x*x+z*z; if(best<0 || d<best) { best=d;bx=rx+x;bz=rz+z; }
     }
     if(best<0) return;
-    if(scanned.size()>4096) scanned.clear(); scanned[Key(bx,band,bz)]=now;
+    if (scanned.size()>4096) {
+        scanned.clear();
+    }
+    scanned[Key(bx,band,bz)]=now;
     struct Message { vx_msg_ground header; vx_ground columns[64]; } m={};
     m.header.x0=bx*8;m.header.z0=bz*8;m.header.epoch=epoch;
     for(int i=0;i<64;++i) {
