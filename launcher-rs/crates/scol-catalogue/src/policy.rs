@@ -31,6 +31,20 @@ pub struct Host {
     pub sdk: Version,
 }
 
+impl Host {
+    /// This launcher's host: the plugin API and SDK version of the pinned sco-core, from the
+    /// generated `scol_contract::pinned_core`. Moving the Core pin moves them with no code edit.
+    pub fn pinned() -> Host {
+        let (api_major, api_minor) = scol_contract::pinned_core::plugin_api();
+        Host {
+            api_major,
+            api_minor,
+            sdk: Version::parse(&scol_contract::pinned_core::sdk())
+                .expect("core.json: sdk is a version"),
+        }
+    }
+}
+
 pub fn is_reserved(id: &str) -> bool {
     RESERVED_IDS.contains(&id)
 }

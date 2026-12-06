@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! `--ui-screenshots <folder>`: opens the real window on a fixture install and saves one PNG per
-//! page. It needs a display and an OpenGL driver, so it is a manual aid and not part of the self
-//! test. PNGs are written by hand (stored zlib through flate2), so no image crate is pulled in.
+//! page. It needs a display and draws through the same renderers as the window (wgpu, else OpenGL),
+//! so it is a manual aid and not part of the self test. PNGs are written by hand (stored zlib
+//! through flate2), so no image crate is pulled in.
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -250,38 +251,44 @@ pub fn run(_here: PathBuf, dir: PathBuf) -> i32 {
         return 1;
     }
     let app = App::new(root.clone(), Arc::new(FixtureBackend));
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title("sc-offline screenshots")
-            .with_inner_size(shot_size()),
-        ..Default::default()
-    };
-    let mut holder = Some(app);
-    let r = eframe::run_native(
+    let holder = std::rc::Rc::new(std::cell::RefCell::new(Some(app)));
+    let r = scol_render::run(
         "sc-offline-shots",
-        options,
-        Box::new(move |cc| {
-            fonts::install(&cc.egui_ctx)?;
-            theme::apply(&cc.egui_ctx);
-            // No fade between shots: every PNG shows the settled state.
-            cc.egui_ctx.global_style_mut(|s| s.animation_time = 0.0);
-            let mut app = holder.take().expect("once");
-            app.attach(&cc.egui_ctx);
-            app.submit(Job::Status);
-            app.submit(Job::CatalogueLoad);
-            app.output.push("> sc-offline.exe status".into());
-            app.output
-                .push("(synthetic fixture, not run in game)".into());
-            let _ = PAGES;
-            Ok(Box::new(Shots {
-                app,
-                dir,
-                step: 0,
-                frames: 0,
-                asked: false,
-                done: Arc::new(AtomicBool::new(false)),
-            }))
-        }),
+        &scol_render::order_from_env(),
+        || eframe::NativeOptions {
+            viewport: egui::ViewportBuilder::default()
+                .with_title("sc-offline screenshots")
+                .with_inner_size(shot_size()),
+            ..Default::default()
+        },
+        || {
+            let (holder, dir) = (holder.clone(), dir.clone());
+            Box::new(move |cc| {
+                fonts::install(&cc.egui_ctx)?;
+                theme::apply(&cc.egui_ctx);
+                // No fade between shots: every PNG shows the settled state.
+                cc.egui_ctx.global_style_mut(|s| s.animation_time = 0.0);
+                let mut app = holder
+                    .borrow_mut()
+                    .take()
+                    .ok_or("the screenshot window was already opened once")?;
+                app.attach(&cc.egui_ctx);
+                app.submit(Job::Status);
+                app.submit(Job::CatalogueLoad);
+                app.output.push("> sc-offline.exe status".into());
+                app.output
+                    .push("(synthetic fixture, not run in game)".into());
+                let _ = PAGES;
+                Ok(Box::new(Shots {
+                    app,
+                    dir,
+                    step: 0,
+                    frames: 0,
+                    asked: false,
+                    done: Arc::new(AtomicBool::new(false)),
+                }))
+            })
+        },
     );
     let _ = std::fs::remove_dir_all(&root);
     match r {

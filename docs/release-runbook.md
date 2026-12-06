@@ -171,7 +171,7 @@ python tools/check_menu_wording.py
 python tools/check_host_wiring.py
 ```
 
-`game_builds.py` rewrites `launcher-rs/crates/scol-contract/src/game_builds.json` from Core's `sc_game_pack.h` and build register; the launcher window uses it to say whether the installed game build is the one the release was checked on. `capabilities.py` rewrites `launcher-rs/crates/scol-contract/src/capabilities.json` and `docs/capabilities.md` from the Core's status registry. If either file changes, the launcher binary changes with it. Commit them with the pin move.
+`game_builds.py` rewrites two files from the pinned Core. `launcher-rs/crates/scol-contract/src/game_builds.json` comes from Core's `sc_game_pack.h` and build register; the launcher window uses it to say whether the installed game build is the one the release was checked on. `launcher-rs/crates/scol-contract/src/core.json` comes from Core's `sdk/VERSION` and `sco_api.h`; the launcher reports that SDK version and accepts plugins for that API, so moving the Core pin needs no edit in the Rust code. `capabilities.py` rewrites `launcher-rs/crates/scol-contract/src/capabilities.json` and `docs/capabilities.md` from the Core's status registry. If any of these files changes, the launcher binary changes with it. Commit them with the pin move.
 
 ## 5. Push and open a pull request
 

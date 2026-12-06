@@ -1,6 +1,6 @@
 # scol-ui
 
-The sc-offline launcher window in Rust: eframe 0.37 / egui 0.37, glow renderer, no bundled fonts.
+The sc-offline launcher window in Rust: eframe 0.37 / egui 0.37, wgpu with OpenGL as the fallback (`scol-render`), no bundled fonts.
 Reference: [docs/rust-launcher.md](../../../docs/rust-launcher.md#window). The C++ window (`launcher/launcher.cpp`
 `RunGui`, [docs/launcher.md](../../../docs/launcher.md)) is the behaviour to match; the colours are its `kUi*`
 constants (dark grey panels, a light main button with dark text, green for good status).
@@ -82,7 +82,7 @@ Generate the [shared ZIP corpus](../../tests/zip-corpus/README.md) before runnin
 * `scol-ui --ui-self-test` (add `--features fixtures` to include the catalogue): builds every page for
   three frames in both languages on a fixture install in the system temp folder, no window and no GPU, then runs the
   page actions and checks the files they write. Exit 0 or 1.
-* `scol-ui --ui-screenshots tests/ui/screens`: opens the real window (needs a display and OpenGL) and
+* `scol-ui --ui-screenshots tests/ui/screens`: opens the real window (needs a display) and
   saves PNGs of the pages, scrolled parts and Russian text. The fixture is `scol-ui-shots` in the temp
   folder and the Settings page shows its path, so set `TMP`/`TEMP` to a neutral folder (for example
   `C:\Temp\scol`) before taking the committed shots. `SCOL_UI_SHOT_SIZE=640x440` takes the shots at
@@ -91,5 +91,5 @@ Generate the [shared ZIP corpus](../../tests/zip-corpus/README.md) before runnin
 ## Not done
 
 The window's restart after an Update has not been exercised (it would open a window). Capability
-names of rows without a switch are not translated into Russian. The renderer needs OpenGL 3.3 and
-has not been tried without a GPU driver.
+names of rows without a switch are not translated into Russian. The software adapter fallback has
+not been tried on a PC without a GPU driver.

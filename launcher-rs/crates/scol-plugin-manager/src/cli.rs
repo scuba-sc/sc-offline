@@ -29,7 +29,6 @@ use std::path::{Path, PathBuf};
 
 use scol_catalogue::fetch::Fetcher;
 use scol_catalogue::policy::Host;
-use scol_catalogue::semver::Version;
 use scol_catalogue::trust::TrustRoot;
 
 use crate::fetcher::{FileFetcher, INDEX_URL, SIG_URL};
@@ -107,7 +106,7 @@ pub struct Ctx {
 
 impl Ctx {
     /// The real clock, the real process check, the compiled-in trust root and the host this
-    /// launcher is built against: plugin api 1.1, SDK 2.4.1.
+    /// launcher is built against: the plugin API and SDK of the pinned Core ([`Host::pinned`]).
     pub fn real(root: &Path) -> Ctx {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -117,11 +116,7 @@ impl Ctx {
             now,
             game_running: store::game_running,
             trust: TrustRoot::embedded(),
-            host: Host {
-                api_major: 1,
-                api_minor: 1,
-                sdk: Version::parse("2.4.1").expect("constant"),
-            },
+            host: Host::pinned(),
             fault: Fault::None,
         }
     }

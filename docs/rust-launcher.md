@@ -27,11 +27,12 @@ One Cargo workspace, `launcher-rs/`, members `crates/*`. Toolchain 1.99.0, targe
 | `scol-plugin-manager` | `plugins` commands: list, enable, disable, install from folder or zip, remove, settings, catalogue, update. Journaled changes. | `scol-pm.exe` |
 | `scol-redact` | Log redactor, a port of `launcher/redact.h`. Used by the crash report and the MCP server. | |
 | `scol-mcp` | The read-only MCP server behind `mcp`: four tools (`get_status`, `list_plugins`, `read_log`, `get_settings`). Own JSON code so replies match the C++ server byte for byte. | |
-| `scol-ui` | The window (eframe 0.37, egui 0.37, glow renderer). | `scol-ui.exe` (standalone self test and screenshots) |
+| `scol-ui` | The window (eframe 0.37, egui 0.37; wgpu, OpenGL as fallback). | `scol-ui.exe` (standalone self test and screenshots) |
 | `scol-cli` | Argument parsing, usage text, exit codes, dispatch. The only crate that turns on the `real` features of `scol-play` and `scol-pcchanges`. | `sc-offline.exe`, `scol.exe` (same code, kept for the parity scripts), `scol-hello.exe` |
 | `scol-menu` | The in-game menu. A DLL, not part of the launcher exe. See [rust-menu.md](rust-menu.md). | `sc_offline_menu.dll` |
+| `scol-render` | Which renderer draws a window, shared by `scol-ui` and `scol-menu`: wgpu first (Direct3D 12, then Vulkan, then the software adapter), OpenGL (glow) when wgpu cannot start. `SC_OFFLINE_RENDERER=wgpu` or `glow` forces one. | |
 
-How they stack: `scol-cli` calls everything. `scol-ui` calls `scol-install`, `scol-plugin-manager`, `scol-play`, `scol-update`, `scol-config` and `scol-catalogue`. `scol-mcp` uses `scol-install` and `scol-redact`. `scol-plugin-manager` and `scol-update` use `scol-catalogue`; `scol-catalogue` and `scol-install` use `scol-plugins`. Everything depends on `scol-contract`. `scol-menu` depends on none of them.
+How they stack: `scol-cli` calls everything. `scol-ui` calls `scol-install`, `scol-plugin-manager`, `scol-play`, `scol-update`, `scol-config` and `scol-catalogue`. `scol-mcp` uses `scol-install` and `scol-redact`. `scol-plugin-manager` and `scol-update` use `scol-catalogue`; `scol-catalogue` and `scol-install` use `scol-plugins`. Everything depends on `scol-contract`, except `scol-menu`, which uses only `scol-render`; `scol-ui` uses `scol-render` too.
 
 There is no separate product-config crate. The product values (catalogue URL, hosts, trust keys) are in `scol_contract::product`.
 
@@ -138,7 +139,7 @@ The old C++ launcher and the Rust exe accept each other's `--self-test`, so an u
 
 ## Window
 
-`scol-ui` has five pages: Home (status, Play or Stop, Update, Repair banner), Output, Plugins (installed list, Settings per plugin, add from folder or zip, Catalogue tab), Capabilities and Settings (Repair, `clean_logs`, `language`, `menu`, `plugins`, `check_updates`, open the ini and its folder). English and Russian. Ctrl+1 to Ctrl+5 switch pages and F5 reads the status again. Text keys are generated into `src/locale_table.rs` by `crates/scol-ui/tools/gen_locale.py` from `launcher/locale_strings.h`, `locales/launcher/ru.ini` and `locale/extra_*.ini`; run it after any locale change. Fonts are read from the Windows font folder at run time (Segoe UI, then Arial, Tahoma, Calibri, Segoe symbols); none is embedded, and with none present the window exits with an error. The renderer is glow (OpenGL 3.3). It needs OpenGL 3.3 and has not been tried without a GPU driver. The CLI is the supported path under Wine. More detail: [scol-ui README](../launcher-rs/crates/scol-ui/README.md).
+`scol-ui` has five pages: Home (status, Play or Stop, Update, Repair banner), Output, Plugins (installed list, Settings per plugin, add from folder or zip, Catalogue tab), Capabilities and Settings (Repair, `clean_logs`, `language`, `menu`, `plugins`, `check_updates`, open the ini and its folder). English and Russian. Ctrl+1 to Ctrl+5 switch pages and F5 reads the status again. Text keys are generated into `src/locale_table.rs` by `crates/scol-ui/tools/gen_locale.py` from `launcher/locale_strings.h`, `locales/launcher/ru.ini` and `locale/extra_*.ini`; run it after any locale change. Fonts are read from the Windows font folder at run time (Segoe UI, then Arial, Tahoma, Calibri, Segoe symbols); none is embedded, and with none present the window exits with an error. Windows uses wgpu first, with OpenGL as a fallback if wgpu cannot start. The CLI is the supported path under Wine. More detail: [scol-ui README](../launcher-rs/crates/scol-ui/README.md).
 
 ## Build and test
 
@@ -213,7 +214,8 @@ Dated records are in [decisions.md](decisions.md). The ones that shape this code
 - The contract between launcher and game does not change. The new launcher reads the old ini, data files and `pc-changes.txt`, and updates 0.7.x in place. Manifest format 1, tag equals `SCO_VERSION`.
 - PC changes are copied exactly and never widened. The maintainer reviews `scol-pcchanges` before it replaces the C++ code in a release. The docs never say the launcher leaves anti-cheat alone.
 - One binary with a hidden `--helper` mode, not a separate helper exe.
-- WinHTTP for network, no rustls or ring. The launcher uses egui with glow: the renderer experiment measured 3.4 MB and 105 crates for glow, versus 6.4 MB and 162 crates for wgpu. The experiment moved to private evidence storage. Fonts come from Windows; none are bundled.
+- WinHTTP for network, no rustls or ring. Fonts come from Windows; none are bundled.
+- `scol-render` tries wgpu on Direct3D 12, Vulkan and the software adapter before falling back to OpenGL (glow). In the Windows qualification, OpenGL created a context but displayed a blank window; both hardware wgpu backends presented frames.
 - Catalogue: signed index, first-party and reviewed entries only, everything lands disabled, local plugins always allowed. Only the launcher process uses the network, and only on a user action. `status` makes no request.
 - The five capability switches are on by default and visible; `exp_entities_diag` is off. Names of the launchers: Rust is `sc-offline.exe`, C++ is `sc-offline-classic.exe` and can undo PC changes from the same record.
 - Two game DLLs, chosen by the launcher from `menu`. See above.
@@ -221,7 +223,6 @@ Dated records are in [decisions.md](decisions.md). The ones that shape this code
 ## Open work
 
 - Production catalogue key, a published index, and the sc-plugins build and signing job.
-- Test glow on a machine with no GPU driver; add a software fallback or document that the window needs one.
 - Run the PC-change checks by hand on a throwaway PC: a UNC or `\\?\` game path, and play then close with every rule, hosts line and `.bak` gone afterwards.
 - A fix for the shared install limit: when the `dinput8.dll` copy fails after a fresh `default_1.xml` was copied, install does not roll back. Both launchers share this. The maintainer decides; it must change in both.
 - Maintainer in-game runs of everything under "Not run in game".
