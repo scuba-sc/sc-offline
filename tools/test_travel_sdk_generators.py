@@ -10,13 +10,16 @@ from unittest.mock import patch
 import check_teleport_sdk as travel
 from check_quantum_sdk import QUANTUM
 
+SDK_ARGS = ['--sdk-version', '9.8.7-dev.6', '--sdk-source', 'a' * 40,
+            '--sdk-sha256', '1' * 64, '--sdk-profile', 'legacy']
+
 
 class TravelGeneratorSelection(unittest.TestCase):
     def test_ninja_is_rejected_before_any_proof_work(self):
         with patch.object(travel, 'prove') as prove:
             with self.assertRaises(SystemExit) as raised:
                 travel.main(['--archive', 'sdk.zip', '--sums', 'SHA256SUMS', '--work', 'proof',
-                             '--generator', 'Ninja'], spec=QUANTUM)
+                             *SDK_ARGS, '--generator', 'Ninja'], spec=QUANTUM)
             self.assertEqual(raised.exception.code, 2)
             prove.assert_not_called()
 
@@ -24,7 +27,7 @@ class TravelGeneratorSelection(unittest.TestCase):
         for spec in (travel.TELEPORT, QUANTUM):
             for requested in (None, 'Visual Studio 17 2022'):
                 with self.subTest(feature=spec['feature'], generator=requested):
-                    argv = ['--archive', 'sdk.zip', '--sums', 'SHA256SUMS', '--work', 'proof']
+                    argv = ['--archive', 'sdk.zip', '--sums', 'SHA256SUMS', '--work', 'proof', *SDK_ARGS]
                     if requested:
                         argv += ['--generator', requested]
                     with patch.object(travel, 'prove') as prove:
@@ -42,7 +45,7 @@ class TravelGeneratorSelection(unittest.TestCase):
                 with self.subTest(feature=spec['feature'], generator=requested), tempfile.TemporaryDirectory() as tmp:
                     root = Path(tmp)
                     argv = ['--archive', str(root / 'sdk.zip'), '--sums', str(root / 'SHA256SUMS'),
-                            '--work', str(root / 'proof')]
+                            '--work', str(root / 'proof'), *SDK_ARGS]
                     if requested:
                         argv += ['--generator', requested]
                     command = []

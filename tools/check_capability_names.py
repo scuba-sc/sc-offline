@@ -21,7 +21,7 @@ game.world.control, an event name) is NOT a capability.
 Reported but not failing: used capabilities that Core leaves OFF by default, so a
 reviewer sees which features depend on an opt-in switch.
 
-Core is read from --core (default: $SCO_HOST_SOURCE_DIR, then external/sco-core).
+Core is read from --core (default: $SCO_CORE_DIR, then external/sco-core).
 Run with --self-test to check the checker itself against a synthetic Core.
 """
 import argparse
@@ -91,7 +91,7 @@ def scan(root):
     return caps, queries
 
 
-# Names the product asks Core for before Core 2.4.1 defines them. `has` answers false for an unknown name, so the
+# Names the product asks Core for before Core defines them. `has` answers false for an unknown name, so the
 # query is harmless: the feature behind it stays off. Add a name here only with a comment saying which Core adds it.
 FUTURE_OPTIONAL = {}
 
@@ -193,9 +193,9 @@ def main():
     if args.self_test:
         self_test()
         return
-    core = args.core or Path(os.environ.get('SCO_HOST_SOURCE_DIR') or ROOT / 'external' / 'sco-core')
+    core = args.core or Path(os.environ.get('SCO_CORE_DIR') or ROOT / 'external' / 'sco-core')
     if not (core / 'sdk' / 'status_registry.json').is_file():
-        sys.exit(f'check_capability_names: no Core source at {core} (pass --core or set SCO_HOST_SOURCE_DIR)')
+        sys.exit(f'check_capability_names: no Core source at {core} (pass --core or set SCO_CORE_DIR)')
     errors, notes, count = check(ROOT, core)
     for line in notes:
         print(f'note: {line}')

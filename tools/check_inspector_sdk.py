@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Build/check/install inspector from a verified published SDK, outside the host.
+"""Build/check/install inspector from a verified development SDK, outside the host.
 
-Pass the release zip and its adjacent release SHA256SUMS. Windows uses MSVC;
+Pass the package archive, its adjacent SHA256SUMS and its expected identity.
 POSIX also proves compiler dependency traces and source-mutation controls.
 """
 import argparse
@@ -21,11 +21,8 @@ import zipfile
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parent.parent
-# Published stable SDK 2.4.1; gameplay acceptance remains separate.
-SDK_VERSION = '2.4.1'
-SDK_ROOT = 'sco-sdk-' + SDK_VERSION
-SDK_ARCHIVE = SDK_ROOT + '.zip'
-SDK_SHA256 = '7d17e8671a45129a74b129b4620899ba999d7be783785baa69a8e985a43cb0fd'
+DEVELOPMENT_VERSION_PATTERN = r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-dev\.[1-9][0-9]*'
+SDK_PROFILE = 'legacy'
 
 
 def _unique_json_object(pairs):
@@ -115,56 +112,93 @@ def posix_dependency_trace_flags(compiler_probe):
     return []
 
 
-def explicit_preflight_pin(args):
-    """Preserve published defaults; bind preflight overrides to an explicit digest."""
-    pin = ('sco-sdk-' + args.sdk_version, args.sdk_sha256.lower())
-    published = args.sdk_version == SDK_VERSION and pin[1] == SDK_SHA256
-    source = getattr(args, 'sdk_source', None)
-    profile = getattr(args, 'sdk_profile', None)
-    if (source or profile) and not args.candidate:
-        raise AssertionError('--sdk-source and --sdk-profile require --candidate')
-    if args.archive_sha256 and not args.candidate:
-        raise AssertionError('--archive-sha256 requires --candidate')
-    if not published and not args.candidate:
-        raise AssertionError('Non-default SDK identity requires --candidate and --archive-sha256')
-    if args.candidate:
-        if not args.archive_sha256 or args.archive_sha256.lower() != pin[1]:
-            raise AssertionError('--candidate requires matching --archive-sha256 and --sdk-sha256')
-        if published:
-            raise AssertionError('--candidate must select a non-default archive identity')
-        if not source or not re.fullmatch(r'[0-9a-f]{40}', source):
-            raise AssertionError('--candidate requires full lowercase --sdk-source commit')
-        if profile != 'legacy':
-            raise AssertionError('--candidate requires --sdk-profile legacy')
-        return (*pin, source, profile)
-    return pin
+def add_sdk_proof_options(parser, *, require_identity=True):
+    parser.add_argument('--archive', type=Path, required=True)
+    parser.add_argument('--sums', type=Path, required=True)
+    parser.add_argument('--work', type=Path, required=True, help='New directory outside checkout')
+    parser.add_argument('--sdk-version', required=require_identity, help='Exact development SDK version')
+    parser.add_argument('--sdk-sha256', required=require_identity, help='Expected archive SHA-256')
+    parser.add_argument('--sdk-source', required=require_identity, help='Exact full Core source commit')
+    parser.add_argument('--sdk-profile', required=require_identity, choices=(SDK_PROFILE,))
 
 
-def verify_extract(archive, sums, destination, pin=None):
-    selected = pin or (SDK_ROOT, SDK_SHA256)
-    sdk_root, sdk_sha256 = selected[:2]
+def sdk_identity(args):
+    if not re.fullmatch(DEVELOPMENT_VERSION_PATTERN, args.sdk_version or ''):
+        raise AssertionError('Invalid --sdk-version: expected a development SDK version')
+    digest = (args.sdk_sha256 or '').lower()
+    if not re.fullmatch(r'[0-9a-f]{64}', digest):
+        raise AssertionError('Invalid --sdk-sha256: expected a SHA-256 digest')
+    if not re.fullmatch(r'[0-9a-f]{40}', args.sdk_source or ''):
+        raise AssertionError('Invalid --sdk-source: expected a full lowercase Core commit')
+    if args.sdk_profile != SDK_PROFILE:
+        raise AssertionError(f'Invalid --sdk-profile: expected {SDK_PROFILE}')
+    return 'sco-sdk-' + args.sdk_version, digest, args.sdk_source, args.sdk_profile
+
+
+def core_development_identity(core):
+    git = ['git', '-C', str(core)]
+    if subprocess.check_output(git + ['rev-parse', '--show-prefix'], text=True).strip():
+        raise AssertionError(f'Expected the root of the selected Core checkout: {core}')
+    commit = subprocess.check_output(git + ['rev-parse', 'HEAD'], text=True).strip()
+    version = subprocess.check_output(
+        git + ['show', f'{commit}:sdk/DEVELOPMENT_VERSION'], text=True).strip()
+    if not re.fullmatch(DEVELOPMENT_VERSION_PATTERN, version):
+        raise AssertionError('Invalid development SDK version in selected Core checkout')
+    return commit, version
+
+
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with path.open('rb') as file:
+        for chunk in iter(lambda: file.read(1024 * 1024), b''):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def checksum_rows(path):
+    for line in path.read_text(encoding='utf-8').splitlines():
+        if not line.strip():
+            continue
+        row = line.split(None, 1)
+        if len(row) != 2 or not re.fullmatch(r'[0-9a-f]{64}', row[0]):
+            raise AssertionError(f'Malformed SHA256SUMS row in {path}')
+        digest, name = row
+        yield digest, name.removeprefix('*')
+
+
+def safe_sdk_path(name):
+    return ('\\' not in name and ':' not in name
+            and all(part not in ('', '.', '..') for part in name.split('/')))
+
+
+def verify_extract(archive, sums, destination, identity):
+    sdk_root, sdk_sha256, source, profile = identity
     if archive.name != sdk_root + '.zip':
         raise AssertionError(f'Expected SDK archive {sdk_root}.zip, got {archive.name}')
-    rows = [line.split() for line in sums.read_text().splitlines() if line.strip()]
-    hashes = [row[0] for row in rows if row[1].lstrip('*') == archive.name]
-    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-    if len(hashes) != 1 or digest != hashes[0] or digest != sdk_sha256:
+    hashes = [digest for digest, name in checksum_rows(sums) if name == archive.name]
+    if hashes != [sdk_sha256] or sha256_file(archive) != sdk_sha256:
         raise AssertionError('SDK archive SHA256 mismatch')
+    sdk = (destination / sdk_root).resolve()
     with zipfile.ZipFile(archive) as z:
+        members = set()
         for item in z.infolist():
             if not item.filename.startswith(sdk_root + '/'):
                 raise AssertionError('Unexpected SDK archive root: ' + item.filename)
-            if not contained((destination / item.filename).resolve(), destination.resolve()):
-                raise AssertionError('Unsafe SDK archive path')
+            name = item.filename[len(sdk_root) + 1:]
+            path = (sdk / name).resolve()
+            if not safe_sdk_path(name) or not contained(path, sdk):
+                raise AssertionError('Unsafe SDK archive path: ' + item.filename)
+            if path in members:
+                raise AssertionError('Duplicate SDK archive path: ' + item.filename)
+            members.add(path)
         z.extractall(destination)
-    sdk = destination / sdk_root
     public, listed = set(), set()
-    for line in (sdk / 'SHA256SUMS').read_text().splitlines():
-        digest, name = line.split(None, 1)
-        name = name.lstrip('*')
+    for digest, name in checksum_rows(sdk / 'SHA256SUMS'):
         path = (sdk / name).resolve()
-        if not contained(path, sdk.resolve()) or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+        if not safe_sdk_path(name) or not contained(path, sdk) or not path.is_file() or sha256_file(path) != digest:
             raise AssertionError('Extracted SDK checksum mismatch: ' + name)
+        if path in listed:
+            raise AssertionError('Duplicate SDK checksum entry: ' + name)
         listed.add(path)
         if name.startswith('include/'):
             public.add(path)
@@ -172,47 +206,39 @@ def verify_extract(archive, sums, destination, pin=None):
     if extracted != listed:
         raise AssertionError('Extracted SDK files not covered by its SHA256SUMS: ' +
                              ', '.join(sorted(str(p) for p in extracted ^ listed)))
-    if len(selected) == 4:
-        source, profile = selected[2:]
-        def metadata(name):
-            path = (sdk / name).resolve()
-            if path not in listed:
-                raise AssertionError('Candidate identity metadata missing from inventory: ' + name)
-            try:
-                data = json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=_unique_json_object)
-            except (ValueError, OSError) as error:
-                raise AssertionError('Invalid candidate identity metadata: ' + name) from error
-            if not isinstance(data, dict):
-                raise AssertionError('Invalid candidate identity metadata: ' + name)
-            return data
-        compatibility = metadata('COMPATIBILITY.json')
-        commits = compatibility.get('source_commits')
-        if compatibility.get('profile') != profile:
-            raise AssertionError('Candidate SDK profile mismatch')
-        if not isinstance(commits, dict) or commits.get('core') != source or commits.get('game-sc') != source:
-            raise AssertionError('Candidate SDK source mismatch')
-        for name in ('sdk-catalogue.json', 'sdk-guides.json', 'sdk-workflows.json'):
-            if metadata(name).get('source_sha') != source:
-                raise AssertionError('Candidate SDK source mismatch: ' + name)
+
+    def metadata(name):
+        path = (sdk / name).resolve()
+        if path not in listed:
+            raise AssertionError('Development SDK identity metadata missing from inventory: ' + name)
+        try:
+            data = json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=_unique_json_object)
+        except (ValueError, OSError) as error:
+            raise AssertionError('Invalid development SDK identity metadata: ' + name) from error
+        if not isinstance(data, dict):
+            raise AssertionError('Invalid development SDK identity metadata: ' + name)
+        return data
+
+    version = sdk_root.removeprefix('sco-sdk-')
+    version_file = (sdk / 'VERSION').resolve()
+    compatibility = metadata('COMPATIBILITY.json')
+    if (version_file not in listed or version_file.read_text(encoding='utf-8').strip() != version
+            or compatibility.get('core_sdk_version') != version):
+        raise AssertionError('Development SDK version mismatch')
+    commits = compatibility.get('source_commits')
+    if compatibility.get('profile') != profile:
+        raise AssertionError('Development SDK profile mismatch')
+    if not isinstance(commits, dict) or commits.get('core') != source or commits.get('game-sc') != source:
+        raise AssertionError('Development SDK source mismatch')
+    for name in ('sdk-catalogue.json', 'sdk-guides.json', 'sdk-workflows.json'):
+        record = metadata(name)
+        if record.get('source_sha') != source:
+            raise AssertionError('Development SDK source mismatch: ' + name)
+        if record.get('sdk_version') != version:
+            raise AssertionError('Development SDK version mismatch: ' + name)
     if not public:
-        raise AssertionError('Empty published header inventory')
-    if sdk_root == 'sco-sdk-2.4.1':
-        contracts = {
-            'sc_game_build.h': ('sc_game_build_v1',),
-            'sc_actor_stats.h': ('sc_actor_stats_v1',),
-            'sc_inventory.h': ('sc_inventory_v1', 'category'),
-            'sc_input.h': ('sc_input_v1', 'by_id', 'by_name'),
-            'sc_gamerules.h': ('sc_gamerules_v1', 'list_params'),
-        }
-        for header, tokens in contracts.items():
-            path = (sdk / 'include' / header).resolve()
-            if path not in public or not path.is_file():
-                raise AssertionError(f'SDK public header missing: {header}')
-            text = path.read_text(encoding='utf-8')
-            for token in tokens:
-                if token not in text:
-                    raise AssertionError(f'SDK contract {header} missing {token}')
-    print(f'SDK archive {sdk_root}: SHA256 OK; extracted inventory verified')
+        raise AssertionError('Empty SDK header inventory')
+    print(f'Development SDK archive {sdk_root}: SHA256 {sdk_sha256} OK; extracted inventory verified')
     return sdk, public
 
 
@@ -487,9 +513,9 @@ def main(args):
     work = args.work.resolve()
     if contained(work, ROOT):
         raise AssertionError("Inspector proof must live outside the host checkout")
-    pin = explicit_preflight_pin(args)
+    identity = sdk_identity(args)
     work.mkdir(parents=True, exist_ok=False)
-    sdk, public = verify_extract(args.archive.resolve(), args.sums.resolve(), work / 'sdk', pin=pin)
+    sdk, public = verify_extract(args.archive.resolve(), args.sums.resolve(), work / 'sdk', identity)
     source = work / 'source'
     (source / 'plugins').mkdir(parents=True)
     shutil.copy2(ROOT / 'plugins/CMakeLists.txt', source / 'plugins/CMakeLists.txt')
@@ -501,8 +527,6 @@ def main(args):
     build = work / 'plugin-build'
     configure = ['cmake', '-S', source / 'plugins', '-B', build,
                  '-DSCO_SDK_INCLUDE_DIR=' + str(sdk / 'include'), '-DSCO_WORKFLOW_TESTS=ON',
-                 '-DSCO_SDK_VERSION=' + args.sdk_version, '-DSCO_SDK_SHA256=' + args.sdk_sha256,
-                 '-DSCO_SDK_ARCHIVE=' + str(args.archive.resolve()),
                  '-DSCO_ADDITIONAL_FEATURES=OFF',
                  '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON', '-DSCO_INSPECTOR_DEPENDENCY_TRACE=ON']
     if os.name == 'nt':
@@ -577,30 +601,14 @@ def main(args):
         else:
             raise AssertionError('Dependency trace admitted transitive private header')
         cpp.write_text(original)
-    identity = (
-        'explicit unpublished candidate' if args.candidate
-        else 'published stable SDK 2.4.1 proof; final release and gameplay acceptance separate'
-    )
-    print(f'inspector SDK {identity} {args.sdk_version} SHA-256 {args.sdk_sha256}: PASS (synthetic, not run in game)')
+    print(f'Inspector development SDK {args.sdk_version}: PASS (synthetic, not run in game)')
 
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--archive', type=Path, required=True)
-    parser.add_argument('--sums', type=Path, required=True)
-    parser.add_argument('--work', type=Path, required=True, help='New directory outside checkout')
+    add_sdk_proof_options(parser)
     parser.add_argument('--generator', default='Visual Studio 18 2026',
                         help='CMake generator for Windows (default: Visual Studio 18 2026)')
-    parser.add_argument('--sdk-version', default=SDK_VERSION,
-                        help='Exact SDK archive version (default: published stable 2.4.1)')
-    parser.add_argument('--sdk-sha256', default=SDK_SHA256,
-                        help='Expected archive SHA-256 for the selected version')
-    parser.add_argument('--candidate', action='store_true',
-                        help='Label this as an explicitly selected, unpublished candidate archive')
-    parser.add_argument('--archive-sha256', default=None,
-                        help='Required with --candidate; independently locked archive SHA-256')
-    parser.add_argument('--sdk-source', help='Exact full Core source commit for candidate')
-    parser.add_argument('--sdk-profile', help='Candidate SDK profile (legacy)')
     add_windows_toolchain_options(parser)
     return parser.parse_args(argv)
 

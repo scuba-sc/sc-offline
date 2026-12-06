@@ -2,8 +2,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Isolated optional voxel bridge archive/module/checker proof; never a release composition."""
 import argparse
-import hashlib
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -11,20 +9,13 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
+
+sys.dont_write_bytecode = True
+from check_inspector_sdk import (add_sdk_proof_options, add_windows_toolchain_options, windows_cmake_args,
+                                 contained, run, sdk_identity, verify_extract)
 
 ROOT = Path(__file__).resolve().parent.parent
-
-
-def run(argv, cwd, ok=True):
-    p = subprocess.run([str(x) for x in argv], cwd=cwd, text=True,
-                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    if ok and p.returncode:
-        raise AssertionError(p.stdout)
-    return p
-
-
-def contains(path, root):
-    return path == root or root in path.parents
 
 
 def trace(build, source, sdk, public):
@@ -60,14 +51,14 @@ def trace(build, source, sdk, public):
             raise AssertionError('Empty trace')
         for dep in deps:
             p = Path(dep).resolve()
-            if contains(p, sdk):
+            if contained(p, sdk):
                 allowed = p in public
-            elif contains(p, source):
-                allowed = contains(p, source / 'plugins/voxel_bridge')
-            elif contains(p, ROOT):
+            elif contained(p, source):
+                allowed = contained(p, source / 'plugins/voxel_bridge')
+            elif contained(p, ROOT):
                 allowed = False
             else:
-                allowed = p in metadata or any(contains(p, r) for r in roots)
+                allowed = p in metadata or any(contained(p, r) for r in roots)
             if not allowed:
                 raise AssertionError('Non-public voxel dependency: ' + p.name)
     print('voxel_bridge: full compiler dependency trace clean (including system headers)')
@@ -75,30 +66,29 @@ def trace(build, source, sdk, public):
 
 def main(args):
     work = args.work.resolve()
-    if contains(work, ROOT):
+    if contained(work, ROOT):
         raise AssertionError('Proof must be outside host checkout')
+    identity = sdk_identity(args)
     work.mkdir(parents=True, exist_ok=False)
-    spec = importlib.util.spec_from_file_location('sdk_verifier', ROOT / 'tools/check_inspector_sdk.py')
-    assert spec and spec.loader
-    verifier = importlib.util.module_from_spec(spec); spec.loader.exec_module(verifier)
-    sdk, public = verifier.verify_extract(args.archive.resolve(), args.sums.resolve(), work / 'sdk')
-    print('archive SHA256: ' + hashlib.sha256(args.archive.read_bytes()).hexdigest())
+    sdk, public = verify_extract(args.archive.resolve(), args.sums.resolve(), work / 'sdk', identity)
     source = work / 'source'
     shutil.copytree(ROOT / 'plugins/voxel_bridge', source / 'plugins/voxel_bridge')
     (source / 'tools').mkdir(parents=True)
     for name in ('voxel_bridge_workflow_test.cpp', 'workflow_module.h'):
         shutil.copy2(ROOT / 'tools' / name, source / 'tools' / name)
     build = work / 'build'
-    run(['cmake', '-S', source / 'plugins/voxel_bridge', '-B', build,
-         '-DSCO_SDK_INCLUDE_DIR=' + str(sdk / 'include'), '-DSCO_WORKFLOW_TESTS=ON',
-         '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON'], work)
+    configure = ['cmake', '-S', source / 'plugins/voxel_bridge', '-B', build,
+                 '-DSCO_SDK_INCLUDE_DIR=' + str(sdk / 'include'), '-DSCO_WORKFLOW_TESTS=ON',
+                 '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON']
+    configure += windows_cmake_args(args) if os.name == 'nt' else ['-G', 'Unix Makefiles']
+    run(configure, work)
     run(['cmake', '--build', build, '--config', 'Release', '--target', 'voxel-bridge-module-test'], work)
     print(run(['ctest', '--test-dir', build, '-C', 'Release', '-R',
                '^voxel-bridge-module-workflow$', '--output-on-failure', '-V'], work).stdout)
     if os.name != 'nt':
         trace(build, source, sdk, public)
     else:
-        print('MSVC dependency trace NOT VERIFIED by this local POSIX proof')
+        print('voxel_bridge: MSVC dependency trace NOT VERIFIED')
     stage = work / 'stage'
     run(['cmake', '--install', build, '--config', 'Release', '--prefix', stage, '--component', 'voxel_bridge'], work)
     folder = stage / 'data/plugins/voxel_bridge'
@@ -113,7 +103,10 @@ def main(args):
     manifest = checked / 'plugin.ini'
     manifest.write_text(re.sub(r'(?m)^entry\s*=.*$', 'entry = ' + modules[0].name, manifest.read_text()))
     checker_build = work / 'checker-build'
-    run(['cmake', '-S', sdk, '-B', checker_build], work)
+    configure = ['cmake', '-S', sdk, '-B', checker_build]
+    if os.name == 'nt':
+        configure += windows_cmake_args(args)
+    run(configure, work)
     run(['cmake', '--build', checker_build, '--config', 'Release', '--target', 'sco-plugin-check'], work)
     checker = checker_build / ('Release/sco-plugin-check.exe' if os.name == 'nt' else 'sco-plugin-check')
     output = run([checker, checked, '--invoke', 'voxel_bridge.status'], work).stdout
@@ -158,12 +151,18 @@ def main(args):
         run(['cmake', '--build', build, '--target', 'voxel-bridge-module-test'], work)
         print(run(['ctest', '--test-dir', build, '-R', '^voxel-bridge-module-workflow$', '--output-on-failure'], work).stdout)
         trace(build, source, sdk, public)
-    print('voxel_bridge SDK proof: PASS (synthetic; NOT VERIFIED Windows/game/cross-process)')
+    print('voxel_bridge development SDK proof: PASS (synthetic; no in-game or cross-process verification)')
+
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    add_sdk_proof_options(parser)
+    parser.add_argument('--generator', default='Visual Studio 18 2026',
+                        choices=('Visual Studio 16 2019', 'Visual Studio 17 2022', 'Visual Studio 18 2026'),
+                        help='Windows Visual Studio generator')
+    add_windows_toolchain_options(parser)
+    return parser.parse_args(argv)
 
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--archive', type=Path, required=True)
-    parser.add_argument('--sums', type=Path, required=True)
-    parser.add_argument('--work', type=Path, required=True)
-    main(parser.parse_args())
+    main(parse_args())

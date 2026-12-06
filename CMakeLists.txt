@@ -66,17 +66,19 @@ if(SCO_ASOP_HOST_COMPOSITION OR SCO_ASOP_SELECTION_COMPOSITION)
     "ASOP compositions are disabled: no reviewed nonblocking product quit notification/control-thread "
     "drain exists; game.exit does not cover every native quit route")
 endif()
-set(SCO_HOST_SOURCE_DIR "" CACHE PATH "Extracted host-source-sc kit (local override; gitlink unchanged)")
 if(SCO_ASOP_SELECTION_COMPOSITION AND NOT SCO_ASOP_HOST_COMPOSITION)
   message(FATAL_ERROR "ASOP selection composition requires SCO_ASOP_HOST_COMPOSITION=ON")
 endif()
-if(SCO_HOST_SOURCE_DIR)
-  set(SCO_CORE_SOURCE_DIR "${SCO_HOST_SOURCE_DIR}")
-else()
+set(SCO_CORE_DIR "" CACHE PATH "sco-core checkout or extracted host-source-sc kit")
+set(SCO_CORE_SOURCE_DIR "${SCO_CORE_DIR}")
+if(NOT SCO_CORE_SOURCE_DIR)
+  set(SCO_CORE_SOURCE_DIR "$ENV{SCO_CORE_DIR}")
+endif()
+if(NOT SCO_CORE_SOURCE_DIR)
   set(SCO_CORE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/external/sco-core")
 endif()
 if(NOT EXISTS "${SCO_CORE_SOURCE_DIR}/CMakeLists.txt")
-  message(FATAL_ERROR "Host source missing: initialize external/sco-core or set SCO_HOST_SOURCE_DIR")
+  message(FATAL_ERROR "Core source missing: initialize external/sco-core or set SCO_CORE_DIR")
 endif()
 # sco-core's tests run in sco-core's own CI, not here.
 set(SCO_BUILD_TESTS OFF CACHE BOOL "" FORCE)
@@ -291,7 +293,6 @@ if((SCO_HOST_MENU_CLIENT OR SCO_BUILD_RUST_MENU_HOST) AND TARGET sco_widgets_img
 endif()
 
 # NPC, inspector, crew, spawn and loadout are external modules; no host feature fallback.
-# Loadout's G6/G7/content/widgets headers ship in the pinned sdk-v2.4.1-rc.1; release staging is pending.
 
 # Bridges are independent disabled SDK modules, never host sources or default-release inputs.
 # Configure plugins/titanlink and plugins/voxel_bridge separately (docs/bridges.md).
@@ -365,4 +366,4 @@ set_target_properties(ui_probe PROPERTIES
   ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib/test-plugins")
 configure_file(tools/test-plugins/ui_probe/plugin.ini "${_uprobe_dir}/plugin.ini" COPYONLY)
 
-# External native features are built/staged separately from published SDK archives.
+# External native features are built/staged separately against the public SDK kit.

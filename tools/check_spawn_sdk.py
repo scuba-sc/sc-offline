@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Standalone spawn module proof from checksum-verified published SDK 2.4.1 (sdk-v2.4.1-rc.1).
+"""Standalone spawn module proof from a checksum-verified development SDK.
 
 Reuses the inspector archive/dependency machinery, never host include paths.
 POSIX supports ASan/UBSan plus a physically partial-pointer red arm.
@@ -13,8 +13,8 @@ import shutil
 import sys
 
 sys.dont_write_bytecode = True
-from check_inspector_sdk import (add_windows_toolchain_options, windows_cmake_args, SDK_VERSION, SDK_SHA256, contained, explicit_preflight_pin,
-                                 run, trace_posix, trace_windows, verify_extract)
+from check_inspector_sdk import (add_sdk_proof_options, add_windows_toolchain_options, windows_cmake_args,
+                                 contained, sdk_identity, run, trace_posix, trace_windows, verify_extract)
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -25,11 +25,9 @@ def main(args):
         raise AssertionError('Spawn proof must live outside the host checkout')
     if args.sanitizers and os.name == 'nt':
         raise AssertionError('This sanitizer workflow is POSIX-only')
-    pin = explicit_preflight_pin(args)
+    identity = sdk_identity(args)
     work.mkdir(parents=True, exist_ok=False)
-    sdk, public = verify_extract(args.archive.resolve(), args.sums.resolve(), work / 'sdk', pin=pin)
-    if args.candidate:
-        print('Explicit unpublished development compatibility preflight; SHA-256 ' + pin[1])
+    sdk, public = verify_extract(args.archive.resolve(), args.sums.resolve(), work / 'sdk', identity)
     source = work / 'source'
     (source / 'plugins').mkdir(parents=True)
     shutil.copytree(ROOT / 'plugins/spawn', source / 'plugins/spawn')
@@ -146,21 +144,12 @@ def main(args):
         run(['cmake', '--build', build, '--target', 'spawn-module-test'], work)
         workflow()
         trace_posix(build, source, sdk, public, feature='spawn')
-    identity = 'unpublished development compatibility preflight' if args.candidate else 'published stable SDK 2.4.1'
-    print('Spawn SDK proof: PASS (' + identity + '; synthetic, not run in game)')
+    print('Spawn development SDK proof: PASS (synthetic, not run in game)')
 
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--archive', type=Path, required=True)
-    parser.add_argument('--sums', type=Path, required=True)
-    parser.add_argument('--work', type=Path, required=True, help='New directory outside checkout')
-    parser.add_argument('--sdk-version', default=SDK_VERSION)
-    parser.add_argument('--sdk-sha256', default=SDK_SHA256)
-    parser.add_argument('--candidate', action='store_true', help='Explicit unpublished preflight archive')
-    parser.add_argument('--archive-sha256', help='Required independent locked SHA-256 with --candidate')
-    parser.add_argument('--sdk-source', help='Exact full Core source commit for candidate')
-    parser.add_argument('--sdk-profile', help='Candidate SDK profile (legacy)')
+    add_sdk_proof_options(parser)
     parser.add_argument('--sanitizers', action='store_true', help='POSIX ASan/UBSan and physical partial-tail red arm')
     parser.add_argument('--generator', default='Visual Studio 18 2026',
                         choices=('Visual Studio 16 2019', 'Visual Studio 17 2022', 'Visual Studio 18 2026'),

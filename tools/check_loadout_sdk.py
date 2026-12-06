@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Isolated Loadout proof from published stable SDK 2.4.1 or an explicitly locked development SDK.
+"""Isolated Loadout proof from a checksum-verified development SDK.
 
 Public consumer sources and authored/catalogued identifiers only. Exercises actual
 module callbacks, existing linked workflows and private-dependency controls. No game.
@@ -13,8 +13,9 @@ import shutil
 import sys
 
 sys.dont_write_bytecode = True
-from check_inspector_sdk import (add_windows_toolchain_options, windows_cmake_args, SDK_VERSION, SDK_SHA256, contained, explicit_preflight_pin,
-                                 linux_clang_sanitizer_options, run, trace_posix, trace_windows, verify_extract)
+from check_inspector_sdk import (add_sdk_proof_options, add_windows_toolchain_options, windows_cmake_args,
+                                 contained, sdk_identity, linux_clang_sanitizer_options, run, trace_posix,
+                                 trace_windows, verify_extract)
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -23,11 +24,9 @@ def main(args):
     work = args.work.resolve()
     if contained(work, ROOT):
         raise AssertionError('Loadout proof must live outside the product checkout')
-    pin = explicit_preflight_pin(args)
+    identity = sdk_identity(args)
     work.mkdir(parents=True, exist_ok=False)
-    sdk, public = verify_extract(args.archive.resolve(), args.sums.resolve(), work / 'sdk', pin=pin)
-    if args.candidate:
-        print('Explicit unpublished development compatibility preflight; SHA-256 ' + pin[1])
+    sdk, public = verify_extract(args.archive.resolve(), args.sums.resolve(), work / 'sdk', identity)
     source = work / 'source'
     (source / 'plugins').mkdir(parents=True)
     shutil.copytree(ROOT / 'plugins/loadout', source / 'plugins/loadout')
@@ -81,17 +80,11 @@ def main(args):
                   'loadout.cancel -> not_found', 'unload  ok'):
         if token not in checked:
             raise AssertionError('Missing-service checker reply absent: ' + token)
-    # The loadout no-job commands (progress/cancel with no retained job) correctly answer
-    # NOT_FOUND. The published checker only permits OK/UNAVAILABLE for argument-free
-    # commands, so it scored these two as FAILs (a documented checker limitation, kept in
-    # history). The sdk-v2.4.1-rc.1 checker accepts NOT_FOUND here, so both lanes are a
-    # clean pass; a regression to refused/failed answers still fails the token checks above.
+    # The SDK checker must accept NOT_FOUND for progress/cancel when no job exists.
     failures = [line for line in checked.splitlines() if line.startswith('FAIL ')]
     if checker_result.returncode != 0 or failures or 'OK: 0 failure(s)' not in checked:
-        raise AssertionError(('Unexpected development checker result:\n' if args.candidate
-                              else 'Unexpected published checker result:\n') + checked)
-    print(('Development' if args.candidate else 'Published stable SDK 2.4.1') +
-          ' SDK checker: expected no-job results accepted; clean pass')
+        raise AssertionError('Unexpected development SDK checker result:\n' + checked)
+    print('Development SDK checker: expected no-job results accepted; clean pass')
     if os.name != 'nt':
         sanitized = work / 'sanitizer-build'
         sanitizer_options = linux_clang_sanitizer_options(build, work)
@@ -159,15 +152,7 @@ def main(args):
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--archive', type=Path, required=True)
-    parser.add_argument('--sums', type=Path, required=True)
-    parser.add_argument('--work', type=Path, required=True, help='New directory outside checkout')
-    parser.add_argument('--sdk-version', default=SDK_VERSION)
-    parser.add_argument('--sdk-sha256', default=SDK_SHA256)
-    parser.add_argument('--candidate', action='store_true', help='Explicit unpublished preflight archive')
-    parser.add_argument('--archive-sha256', help='Required independent locked SHA-256 with --candidate')
-    parser.add_argument('--sdk-source', help='Exact full Core source commit for candidate')
-    parser.add_argument('--sdk-profile', help='Candidate SDK profile (legacy)')
+    add_sdk_proof_options(parser)
     parser.add_argument('--generator', default='Visual Studio 18 2026')
     add_windows_toolchain_options(parser)
     return parser.parse_args(argv)

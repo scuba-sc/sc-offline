@@ -15,7 +15,7 @@ with tempfile.TemporaryDirectory(prefix='pair-cmake-check-') as tmp:
     reply.mkdir(parents=True)
     core.mkdir(); offline.mkdir()
     cache = build / 'CMakeCache.txt'
-    cache.write_text(f'SCO_HOST_SOURCE_DIR:PATH={core}\n')
+    cache.write_text(f'SCO_CORE_DIR:PATH={core}\n')
     index = {'objects': [{'kind': 'codemodel', 'jsonFile': 'model.json'}]}
     (reply / 'index-test.json').write_text(json.dumps(index))
     targets = {
@@ -40,9 +40,9 @@ with tempfile.TemporaryDirectory(prefix='pair-cmake-check-') as tmp:
         if (result.returncode == 0) != ok or (reason and reason not in result.stdout):
             raise AssertionError(result.stdout)
     verify(True)
-    cache.write_text(f'SCO_HOST_SOURCE_DIR:PATH={offline}\n')
+    cache.write_text(f'SCO_CORE_DIR:PATH={offline}\n')
     verify(False, 'cache source override mismatch')
-    cache.write_text(f'SCO_HOST_SOURCE_DIR:PATH={core}\n')
+    cache.write_text(f'SCO_CORE_DIR:PATH={core}\n')
     target_file = reply / 'sco_app.json'
     target = json.loads(target_file.read_text()); target['sources'].pop()
     target_file.write_text(json.dumps(target))

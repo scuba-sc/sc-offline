@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: GPL-3.0-only
+name: core-main
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '41 5 * * 2'
+
+permissions:
+  contents: read
+
+jobs:
+  core-main:
+    runs-on: windows-2025-vs2026
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: scuba-sc/sco-core
+          ref: main
+          path: core-main
+          persist-credentials: false
+      - name: Build the product with Core main instead of its gitlink
+        run: |
+          git -C core-main rev-parse HEAD
+          cmake -S . -B "$env:RUNNER_TEMP/core-main-host" -G 'Visual Studio 18 2026' -A x64 "-DSCO_CORE_DIR=$env:GITHUB_WORKSPACE/core-main" -DSCO_BUILD_RUST_MENU_HOST=ON
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build "$env:RUNNER_TEMP/core-main-host" --config Release --target dinput8 dinput8_rust_menu --parallel 2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build and test standalone consumers against a development kit from Core main
+        shell: bash
+        run: |
+          tools/ci-dev-sdk-preflight.sh core-main "$RUNNER_TEMP/core-main-assets"
+          python tools/ci-dev-sdk-proofs.py "$RUNNER_TEMP/core-main-assets" "$RUNNER_TEMP/core-main-proofs" --core core-main
+      - name: Test the launcher contract against Core main without updating the pin
+        working-directory: launcher-rs
+        shell: pwsh
+        run: |
+          $env:SCO_CORE_DIR = "$env:GITHUB_WORKSPACE/core-main"
+          cargo test --locked -p scol-contract

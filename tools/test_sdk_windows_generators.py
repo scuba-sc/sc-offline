@@ -14,6 +14,8 @@ from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parent
+SDK_ARGS = ['--sdk-version', '9.8.7-dev.6', '--sdk-source', 'a' * 40,
+            '--sdk-sha256', '1' * 64, '--sdk-profile', 'legacy']
 
 
 class CheckerReached(Exception):
@@ -522,7 +524,7 @@ class WindowsGeneratorProofs(unittest.TestCase):
     def test_plugin_and_checker_receive_explicit_or_default_settings(self):
         files = ['check_' + n + '_sdk.py' for n in
                  ('build', 'crew', 'discord', 'inspector', 'loadout',
-                  'mining', 'npc', 'spawn', 'teleport', 'titanlink')]
+                  'mining', 'npc', 'spawn', 'teleport', 'titanlink', 'voxel_bridge')]
         files += ['contracts_sdk_check.py', 'check_quantum_sdk.py']
         for filename in files:
             for override in (False, True):
@@ -533,7 +535,7 @@ class WindowsGeneratorProofs(unittest.TestCase):
                     root = Path(temp)
                     sdk = root / 'sdk'
                     argv = ['--archive', str(root / 'sdk.zip'), '--sums', str(root / 'SHA256SUMS'),
-                            '--work', str(root / 'proof')]
+                            '--work', str(root / 'proof'), *SDK_ARGS]
                     if filename == 'contracts_sdk_check.py':
                         argv += ['--slice', 'metadata']
                     if override:
@@ -556,7 +558,7 @@ class WindowsGeneratorProofs(unittest.TestCase):
                             folder.mkdir(parents=True)
                             shutil.copy2(ROOT / 'plugins' / feature / 'plugin.ini', folder / 'plugin.ini')
                             (folder / 'mock.dll').write_bytes(b'')
-                            if feature in ('discord', 'titanlink'):
+                            if feature in ('discord', 'titanlink', 'voxel_bridge'):
                                 (folder / 'disabled').write_bytes(b'')
                             if feature == 'mining':
                                 for name in ('import_settings.py', 'README.md'):
@@ -577,7 +579,7 @@ class WindowsGeneratorProofs(unittest.TestCase):
                         else:
                             module.main(module.parse_args(argv))
                     self.assertEqual(len(calls), 2)
-                    if filename != 'check_mining_sdk.py':
+                    if filename not in ('check_mining_sdk.py', 'check_voxel_bridge_sdk.py'):
                         trace.assert_called_once()
                     for command in operations:
                         if command[:2] in (['cmake', '--build'], ['cmake', '--install']):
@@ -606,7 +608,7 @@ class WindowsGeneratorProofs(unittest.TestCase):
                 root = Path(temp)
                 argv = ['--archive', str(root / 'sdk.zip'), '--sums', str(root / 'SHA256SUMS'),
                         '--work', str(root / 'proof'), '--generator', 'Visual Studio 17 2022',
-                        '--toolset', 'v143,host=x64', '--try-compile-config', 'Release']
+                        '--toolset', 'v143,host=x64', '--try-compile-config', 'Release', *SDK_ARGS]
                 if filename == 'contracts_sdk_check.py':
                     argv += ['--slice', 'metadata']
                 seen = []
@@ -630,13 +632,15 @@ class WindowsGeneratorProofs(unittest.TestCase):
             archive.touch(); sums.touch()
             argv = ['tutorial', '--archive', str(archive), '--sums', str(sums),
                     '--work', str(root / 'tutorial'), '--generator', 'Visual Studio 17 2022',
-                    '--toolset', 'v143,host=x64', '--try-compile-config', 'Release']
+                    '--toolset', 'v143,host=x64', '--try-compile-config', 'Release', *SDK_ARGS]
             with patch.object(sys, 'argv', argv), patch.object(module.subprocess, 'run') as run, \
                  contextlib.redirect_stdout(io.StringIO()):
                 module.main()
             self.assertEqual(run.call_count, 2)
             for call in run.call_args_list:
                 command = call.args[0]
+                for flag, value in zip(SDK_ARGS[::2], SDK_ARGS[1::2]):
+                    self.assertEqual(command[command.index(flag) + 1], value)
                 self.assertEqual(command[command.index('--generator') + 1], 'Visual Studio 17 2022')
                 self.assertEqual(command[command.index('--toolset') + 1], 'v143,host=x64')
                 self.assertEqual(command[command.index('--try-compile-config') + 1], 'Release')

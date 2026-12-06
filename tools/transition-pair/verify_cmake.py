@@ -11,7 +11,7 @@ build, core, offline = (pathlib.Path(x).resolve() for x in sys.argv[1:4])
 mode = sys.argv[4]
 cache = (build / 'CMakeCache.txt').read_text(encoding='utf-8')
 values = [line.split('=', 1)[1] for line in cache.splitlines()
-          if line.startswith('SCO_HOST_SOURCE_DIR:PATH=')]
+          if line.startswith('SCO_CORE_DIR:PATH=')]
 if len(values) != 1 or pathlib.Path(values[0]).resolve() != core:
     raise SystemExit('CMake cache source override mismatch')
 reply = build / '.cmake/api/v1/reply'
