@@ -21,15 +21,18 @@ to refresh those tracked inputs, then rerun the preparation step and tests.
 CI checks the tracked inputs with `generate.py --check-inputs`, generates the ZIPs twice with
 different Python hash seeds, and compares the file sets and bytes before running the workspace tests.
 
-For Python parity, build `sco-plugin-check` with the CMake file in the pinned sco-core `sdk/`.
+For Python parity, build `sco-plugin-check` with the CMake file in the product's `external/sco-core/sdk/`.
 After preparing the ZIPs, run this from `launcher-rs/`:
 
 ```sh
-python tests/zip-corpus/run_python.py --sdk <sco-core>/sdk --checker <path to sco-plugin-check>
+python tests/zip-corpus/run_python.py --checker <path to sco-plugin-check>
 ```
 
-`PYTHON-TOOL.txt` records the pinned sco-core commit and hashes this run checks. CI does not build
-the checker for this test; run it manually when the verifier, corpus, or pinned tool changes.
+For a local Core override, pass `--sdk <sco-core>/sdk` and build the checker from that same checkout.
+The run reports the Core commit and hashes of the verifier, checker source and checker binary;
+changes in these hashes are not failures, but changes in the expected verdicts are.
+`PYTHON-TOOL.txt` records a previous run for history. Run this check manually when the verifier,
+corpus or selected Core changes.
 
 Only the pass or refuse verdict is compared with Python for refused archives. Message text is not
 guaranteed identical (quoting of names and number formatting differ). The Rust test checks the exact

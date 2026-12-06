@@ -1,4 +1,4 @@
-# The SDK files the corpus was agreed against. Checked by run_python.py.
+# Historical corpus parity receipt. Current runs report the selected reader's identity separately.
 # Repository: sco-core. The commit below is the last one that changed sdk/tools/sco-plugin-verify.py
 # or sdk/test_plugin_verify.py. The checkout HEAD when the corpus was run was 37ff84e4d4c68fbcde7d99e16014848f2734f038.
 # Python 3.14.0 on Windows. The checker is sdk/tools/sco-plugin-check.c built with the SDK CMake file (MSVC 2022, Release).

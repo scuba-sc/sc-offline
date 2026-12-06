@@ -2,19 +2,19 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Run the SDK Python verifier on the shared corpus and compare it with expected.tsv.
 
-    python run_python.py --sdk <sco-core>/sdk --checker <path to sco-plugin-check>
+    python run_python.py --checker <path to sco-plugin-check>
 
 Run generate.py first to create the shared generated/ archives.
 
-The checker is built from the same SDK checkout (see README.md). The Rust test
+The checker is built from the selected Core checkout (see README.md). The Rust test
 `crates/scol-plugins/tests/corpus.rs` compares the Rust verifier with the same expected.tsv, so
 when both pass the two tools agree on every file.
 
 For a refused archive only the verdict is compared. The Rust error codes are Rust names and the
 Python tool has none.
 
-PYTHON-TOOL.txt records the SDK commit and the file hashes this corpus was agreed against. The
-script fails if the verifier or the checker source differs, unless --no-pin-check is given.
+The run reports the selected Core commit and hashes of the verifier, checker source and checker
+binary. It compares current behavior, not source hashes from a previous SDK.
 """
 import argparse
 import hashlib
@@ -25,20 +25,21 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-PIN = HERE / "PYTHON-TOOL.txt"
+DEFAULT_SDK = HERE.parents[2] / "external" / "sco-core" / "sdk"
 
 
 def sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def read_pin():
-    pin = {}
-    for line in PIN.read_text(encoding="utf-8").splitlines():
-        if line.strip() and not line.startswith("#"):
-            key, _, value = line.partition("=")
-            pin[key.strip()] = value.strip()
-    return pin
+def core_commit(sdk):
+    core = sdk.parent
+    top, head = subprocess.check_output(
+        ["git", "-C", str(core), "rev-parse", "--show-toplevel", "HEAD"], text=True
+    ).splitlines()
+    if not core.samefile(top):
+        raise ValueError("expected the sdk/ directory of a Core checkout")
+    return head
 
 
 def load_verifier(path):
@@ -68,21 +69,22 @@ def manifest_folder(data):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--sdk", required=True, help="the sdk/ folder of the sco-core checkout")
+    ap.add_argument("--sdk", type=Path, default=DEFAULT_SDK,
+                    help="sdk/ directory of a local Core checkout (default: the product submodule)")
     ap.add_argument("--checker", required=True, help="sco-plugin-check built from that checkout")
-    ap.add_argument("--no-pin-check", action="store_true")
     args = ap.parse_args()
 
-    tool = Path(args.sdk) / "tools" / "sco-plugin-verify.py"
-    checker_src = Path(args.sdk) / "tools" / "sco-plugin-check.c"
-    pin = read_pin()
-    if not args.no_pin_check:
-        for key, path in (("verify_sha256", tool), ("check_c_sha256", checker_src)):
-            if sha256(path) != pin[key]:
-                print(f"{path.name} differs from the pinned file (see PYTHON-TOOL.txt)", file=sys.stderr)
-                return 2
+    sdk = args.sdk.resolve()
+    tool = sdk / "tools" / "sco-plugin-verify.py"
+    checker_src = sdk / "tools" / "sco-plugin-check.c"
+    checker = Path(args.checker).resolve()
+    try:
+        print(f"Core commit: {core_commit(sdk)}")
+        for label, path in (("verifier", tool), ("checker source", checker_src), ("checker binary", checker)):
+            print(f"{label} SHA-256: {sha256(path)}")
+    except (OSError, subprocess.CalledProcessError, ValueError) as exc:
+        ap.error(str(exc))
     verifier = load_verifier(tool)
-    checker = str(Path(args.checker).resolve())
 
     bad = []
     ran = skipped = 0
@@ -106,11 +108,12 @@ def main():
             data = (HERE / "manifests" / f"{name}.ini").read_bytes()
             proc = subprocess.run([checker, "--manifest-stdin", manifest_folder(data)],
                                   input=data, capture_output=True, timeout=30, check=False)
-            got = "ok" if proc.returncode == 0 else "refuse"
-            # The checker also applies the host API bound; the Rust syntax-only parse does not.
-            # The Rust test checks that bound separately for this one manifest.
-            if name == "ok-api-max" and got == "refuse":
+            if proc.returncode == 0:
                 got = "ok"
+            elif proc.returncode == 1:
+                got = "refuse"
+            else:
+                got = f"checker exited {proc.returncode}"
         ran += 1
         if got != verdict:
             bad.append(f"{kind} {name}: expected {verdict}, Python gave {got}")
