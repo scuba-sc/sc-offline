@@ -356,6 +356,9 @@ CASE(official_network_both_directions_required) {
     CHECK(OfficialNetwork(Snap({Rule(kDirIn)}), kExe) == Tri::Unknown);
     CHECK(OfficialNetwork(Snap({}), kExe) == Tri::Unknown);
     FwDetail d;
+    CHECK(Decide(Tri::Clear, Tri::Clear, Snap({Rule(kDirIn, L"*"), Rule(kDirOut, L"*")}),
+                 kExe, Tcp({}), kPid, &d).admitted());
+    CHECK(d.countingIn == 1 && d.countingOut == 1 && d.coveredIn && d.coveredOut);
     CHECK(OfficialNetwork(Snap({Rule(kDirOut)}), kExe, &d) == Tri::Unknown);
     CHECK(d.countingOut == 1 && d.countingIn == 0 && d.coveredOut && !d.coveredIn);
 }
@@ -461,7 +464,10 @@ CASE(official_network_ignores_unparseable_remote_addresses) {
     CHECK(OfficialNetwork(Snap({bad, Rule(kDirIn)}), kExe) == Tri::Unknown);
     CHECK(OfficialNetwork(Snap({bad, Rule(kDirOut), Rule(kDirIn)}), kExe) == Tri::Clear);
     FwRuleView mixed = Rule(kDirOut, kLauncherVector + L",Internet");
-    CHECK(OfficialNetwork(Snap({mixed, Rule(kDirIn)}), kExe) == Tri::Unknown);
+    FwDetail d;
+    const auto ev = Decide(Tri::Clear, Tri::Clear, Snap({mixed, Rule(kDirIn)}), kExe, Tcp({}), kPid, &d);
+    CHECK(ev.officialNetwork == Tri::Unknown && ev.session == Tri::Unknown && !ev.admitted());
+    CHECK(d.countingIn == 1 && d.countingOut == 0 && d.coveredIn && !d.coveredOut);
 }
 
 CASE(official_network_rule_remote_set_must_cover) {
@@ -820,14 +826,22 @@ CASE(configured_vpn_gap_requires_explicit_valid_scope) {
         L"0.0.0.0-9.255.255.255,11.0.0.0-100.63.255.255,100.128.0.0-126.255.255.255,"
         L"128.0.0.0-169.253.255.255,169.255.0.0-172.15.255.255,"
         L"172.32.0.0-192.167.255.255,192.169.0.0-255.255.255.255,::/0";
-    auto fw = Snap({Rule(kDirIn, vpn), Rule(kDirOut, vpn)});
+    FwRuleView lan = Rule(kDirIn, L"LocalSubnet");
+    lan.block = false;
+    lan.protocol = 17;  // the separate inbound UDP allow is not a block
+    auto fw = Snap({Rule(kDirIn, vpn), Rule(kDirOut, vpn), lan});
+    FwDetail d;
     auto decide = [&](const std::wstring& allow) {
-        return Decide(Tri::Clear, Tri::Clear, fw, kExe, Tcp({}), kPid, nullptr, allow);
+        return Decide(Tri::Clear, Tri::Clear, fw, kExe, Tcp({}), kPid, &d, allow);
     };
     CHECK(decide(L"100.64.0.0/10").admitted());
+    CHECK(d.countingIn == 1 && d.countingOut == 1 && d.coveredIn && d.coveredOut);
     CHECK(!decide(L"").admitted());
+    CHECK(d.countingIn == 1 && d.countingOut == 1 && !d.coveredIn && !d.coveredOut);
     CHECK(!decide(L"100.64.0.0/11").admitted());
     CHECK(!decide(L"100.0.0.0/10").admitted());
+    CHECK(Decide(Tri::Clear, Tri::Clear, GoodSnap(), kExe, Tcp({}), kPid, nullptr,
+                 L"192.168.1.25/32").admitted());
     for (const auto* bad : {L"*", L"::/0", L"0.0.0.0/0", L"100.64.0.1/10",
                             L"100.64.0.0/33", L"100.64.0.0/7", L"100.64.0.0",
                             L"100.64.0.0/255.192.0.0", L"100.64.0.0/10,",
@@ -876,6 +890,7 @@ CASE(public_gap_is_refused_even_when_declared) {
     const auto fw = Snap({Rule(kDirIn, publicGap), Rule(kDirOut, publicGap)});
     CHECK(!Decide(Tri::Clear, Tri::Clear, fw, kExe, Tcp({}), kPid).admitted());
     CHECK(!Decide(Tri::Clear, Tri::Clear, fw, kExe, Tcp({}), kPid, nullptr, L"8.0.0.0/8").admitted());
+    CHECK(!Decide(Tri::Clear, Tri::Clear, fw, kExe, Tcp({}), kPid, nullptr, L"8.0.0.1/32").admitted());
     CHECK(!Decide(Tri::Clear, Tri::Clear, fw, kExe, Tcp({}), kPid, nullptr,
                   L"100.64.0.0/10,10.0.0.0/8").admitted());
     CHECK(!Decide(Tri::Clear, Tri::Clear, GoodSnap(), kExe, Tcp({}), kPid, nullptr, L"8.0.0.0/8").admitted());

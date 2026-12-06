@@ -391,12 +391,13 @@ static Tri InspectTargetProcess() {
 
 // What the last probe saw, for the [g1] evidence line only.
 struct ProbeDetail {
-    long profiles = 0;
+    long profiles = 0, enabledProfiles = 0;
     unsigned long long rules = 0, ms = 0;
     bool exeOk = false;
     long fwHr = 0, tcpError = 0;
     const char* fwStage = "";
     const char* tcpStage = "";
+    admission::FwDetail firewall;
 };
 static std::mutex g_probeDetailLock;
 static ProbeDetail g_probeDetail;
@@ -419,12 +420,13 @@ static admission::Evidence ProbeEvidence() {
     const DWORD error = GetLastError();
     const bool readable = n < 256 && (n != 0 || error == ERROR_SUCCESS || error == ERROR_ENVVAR_NOT_FOUND);
     const std::wstring configuredAllow = readable ? std::wstring(allow, n) : L"invalid";
+    admission::FwDetail firewall;
     const admission::Evidence ev =
-        admission::Decide(antiCheat, InspectTargetProcess(), fw, exe, tcp, GetCurrentProcessId(), nullptr,
+        admission::Decide(antiCheat, InspectTargetProcess(), fw, exe, tcp, GetCurrentProcessId(), &firewall,
                           configuredAllow);
     std::lock_guard<std::mutex> lock(g_probeDetailLock);
-    g_probeDetail = ProbeDetail{fw.activeProfiles, fw.rulesSeen, GetTickCount64() - start, exeOk,
-                                fw.hr, tcp.error, fw.stage, tcp.stage};
+    g_probeDetail = ProbeDetail{fw.activeProfiles, fw.enabledProfiles, fw.rulesSeen, GetTickCount64() - start,
+                                exeOk, fw.hr, tcp.error, fw.stage, tcp.stage, firewall};
     return ev;
 }
 
@@ -469,9 +471,11 @@ static void LogEvidenceIfChanged(const admission::Evidence& ev) {
         used += std::snprintf(failure + used, sizeof(failure) - used, " tcp_error=%ld(%s)", d.tcpError, d.tcpStage);
     if (!d.exeOk && used >= 0 && used < static_cast<int>(sizeof(failure)))
         std::snprintf(failure + used, sizeof(failure) - used, " exe_path=unavailable");
-    Log("[g1] evidence: session=%s officialNetwork=%s antiCheat=%s target=%s profiles=%ld rules=%llu probe_ms=%llu%s",
+    Log("[g1] evidence: session=%s officialNetwork=%s antiCheat=%s target=%s profiles=%ld rules=%llu probe_ms=%llu "
+        "enabled_profiles=%ld countingIn=%d countingOut=%d coveredIn=%d coveredOut=%d%s",
         SessionName(ev.session), CheckName(ev.officialNetwork), CheckName(ev.antiCheat), CheckName(ev.targetProcess),
-        d.profiles, d.rules, d.ms, failure);
+        d.profiles, d.rules, d.ms, d.enabledProfiles, d.firewall.countingIn, d.firewall.countingOut,
+        d.firewall.coveredIn, d.firewall.coveredOut, failure);
 }
 
 // [startup] 1/8, once: which readings were not Clear, by name only (later changes: the [g1] line).
