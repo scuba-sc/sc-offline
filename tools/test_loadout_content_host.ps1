@@ -5,9 +5,9 @@ param(
     [string]$GeneratorInstance
 )
 $ErrorActionPreference = 'Stop'
-$repo = Split-Path -Parent $PSScriptRoot
+$repo = (Resolve-Path -LiteralPath (Split-Path -Parent $PSScriptRoot)).ProviderPath
 if (-not $CoreSourceDir) { $CoreSourceDir = Join-Path $repo 'external/sco-core' }
-$CoreSourceDir = (Resolve-Path -LiteralPath $CoreSourceDir).Path
+$CoreSourceDir = (Resolve-Path -LiteralPath $CoreSourceDir).ProviderPath
 $version = (Get-Content -Raw -LiteralPath (Join-Path $CoreSourceDir 'sdk/DEVELOPMENT_VERSION')).Trim()
 $run = Join-Path ([IO.Path]::GetTempPath()) ('loadout-content-host-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $run | Out-Null
