@@ -198,6 +198,14 @@ class PackageRelease(unittest.TestCase):
             pr.build(args)
         self.assertFalse(self.pkg().exists())
 
+    def test_refuses_truncated_rust_inventory(self):
+        report = self.notices.read_bytes()
+        preamble, _, _ = report.partition(b"Declared licence expressions:\n")
+        self.notices.write_bytes(preamble)
+        with self.assertRaisesRegex(ValueError, "inventory SHA-256 does not match its contents"):
+            pr.build(pr.parser().parse_args(self.argv()))
+        self.assertFalse(self.pkg().exists())
+
     def test_links_outside_the_package_become_absolute_at_the_tag(self):
         self.assertEqual(pr.main(self.argv()), 0)
         page = (self.pkg() / "docs/launcher.md").read_text(encoding="utf-8")

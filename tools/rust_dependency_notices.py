@@ -170,16 +170,19 @@ def verify_staged_notices(workspace: Path, staged: Path) -> None:
     path = staged / NOTICE_NAME
     if not path.is_file() or path.is_symlink():
         raise NoticeError(f"{NOTICE_NAME} is missing or not a regular file")
-    with path.open(encoding="utf-8") as report:
+    with path.open("rb") as report:
         for expected in header(workspace, staged):
-            if report.readline().rstrip("\n") != expected:
+            if report.readline() != expected.encode("ascii") + b"\n":
                 raise NoticeError(f"{NOTICE_NAME}: {expected.split(':', 1)[0]} does not match the package inputs")
-        if not re.fullmatch(r"Registry crates: [1-9]\d*\n", report.readline()) or not report.read(1):
-            raise NoticeError(f"{NOTICE_NAME}: missing crate inventory")
+        inventory = re.fullmatch(rb"Inventory SHA-256: ([0-9a-f]{64})\n", report.readline())
+        if inventory is None:
+            raise NoticeError(f"{NOTICE_NAME}: missing inventory SHA-256")
+        if file_digest(report, "sha256").hexdigest().encode("ascii") != inventory[1]:
+            raise NoticeError(f"{NOTICE_NAME}: inventory SHA-256 does not match its contents")
 
 
-def render(workspace: Path, binaries: Path | None, crates: list, totals: Counter) -> str:
-    lines = [*header(workspace, binaries), f"Registry crates: {len(crates)}", "", "Declared licence expressions:"]
+def render(workspace: Path, binaries: Path | None, crates: list, totals: Counter) -> bytes:
+    lines = [f"Registry crates: {len(crates)}", "", "Declared licence expressions:"]
     lines.extend(f"  {count:3}  {expression}" for expression, count in sorted(totals.items()))
     lines += ["", "Crate inventory (build-only tools and dev-dependencies are excluded):"]
     texts: dict[str, int] = {}
@@ -191,7 +194,9 @@ def render(workspace: Path, binaries: Path | None, crates: list, totals: Counter
     lines += ["", "Licence and notice texts:"]
     for text, number in texts.items():
         lines += ["", f"----- Text {number} -----", text.removesuffix("\n")]
-    return "\n".join(lines) + "\n"
+    inventory = ("\n".join(lines) + "\n").encode("utf-8")
+    preamble = "\n".join([*header(workspace, binaries), f"Inventory SHA-256: {sha256(inventory).hexdigest()}", ""])
+    return preamble.encode("ascii") + inventory
 
 
 def generate(workspace: Path, out: Path, binaries: Path | None) -> None:
@@ -220,7 +225,7 @@ def generate(workspace: Path, out: Path, binaries: Path | None) -> None:
         crates.append((package, crate_texts(package, sources, checksums.get((name, version, source)), fetched)))
         totals[package["license"]] += 1
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(render(workspace, binaries, crates, totals), encoding="utf-8", newline="\n")
+    out.write_bytes(render(workspace, binaries, crates, totals))
     print(f"{len(crates)} registry crate(s), {len(totals)} declared licence expression(s) for {TARGET}:")
     for expression, count in sorted(totals.items()):
         print(f"  {count:3}  {expression}")
