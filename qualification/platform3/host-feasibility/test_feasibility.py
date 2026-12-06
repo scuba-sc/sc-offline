@@ -31,10 +31,38 @@ def emit(line):
     print(line, flush=True)
 
 
-def child(root, witness, expected_digest, scenario):
+def write_selection(root, profile, *, selected, retain=False, turn=True):
+    request = dict(profile=profile, selected=selected, retain=retain)
+    (root / "selection.json").write_text(json.dumps(request), encoding="ascii")
+    (root / "state.txt").write_bytes(b"turn\n" if turn else b"hold\n")
+
+
+def command(role, root, witness, identity, scenario, *args):
+    return [sys.executable, "-I", "-B", str(HERE / "test_feasibility.py"),
+            role, str(root), str(witness), identity, scenario, *args]
+
+
+def failed_handoff(root, witness, identity, scenario):
+    # The fixture launcher displaces both persistent inputs, stages different
+    # ones, and starts a child without delivering the candidate request.
+    selection, state = root / "selection.json", root / "state.txt"
+    saved_selection = selection.replace(root / "previous-selection.json")
+    saved_state = state.replace(root / "previous-state.txt")
+    write_selection(root, "candidate", selected=False, turn=False)
+    emit("helper-staged")
+    result = subprocess.run(command("child", root, witness, identity, scenario, "undelivered.json"),
+                            stdin=subprocess.DEVNULL, timeout=TIMEOUT)
+    if result.returncode:
+        saved_state.replace(state)
+        saved_selection.replace(selection)
+        emit("helper-restored")
+    return result.returncode
+
+
+def child(root, witness, expected_digest, scenario, selection="selection.json"):
     emit("child-started")
     try:
-        request = json.loads((root / "selection.json").read_text(encoding="ascii"))
+        request = json.loads((root / selection).read_text(encoding="ascii"))
     except FileNotFoundError:
         emit("handoff-missing")
         return 25
@@ -57,13 +85,14 @@ def child(root, witness, expected_digest, scenario):
         with Path("loader-events.txt").open("a", encoding="ascii") as receipt:
             receipt.write("install-attempt\n")
         module = ctypes.WinDLL(str(module_path))
+        turn_enabled = (root / "state.txt").read_bytes() == b"turn\n"
         if module.fixture_start() != 1:
             return 27
-    emit(f"running {request['profile']} {request['state']} mapped={int(bool(is_mapped(str(module_path))))}")
+    emit(f"running {request['profile']} mapped={int(bool(is_mapped(str(module_path))))}")
     if sys.stdin.readline() != "stop\n":
         return 28
     if module is not None:
-        if module.fixture_tick() != 1 or module.fixture_stop() != 1:
+        if (turn_enabled and module.fixture_tick() != 1) or module.fixture_stop() != 1:
             return 29
         if not request["retain"]:
             _ctypes.FreeLibrary(module._handle)
@@ -100,24 +129,18 @@ class HostFeasibility(unittest.TestCase):
         scratch = tempfile.TemporaryDirectory(prefix="p3-host-session-")
         self.addCleanup(scratch.cleanup)
         self.root = Path(scratch.name)
-        self.request = self.root / "selection.json"
+        self.state = self.root / "state.txt"
         self.staged = self.root / "inert-module.dll"
         shutil.copyfile(self.module, self.staged)
-        self.set_selection("previous", "marker-kept", selected=False)
-        self.previous = self.request.read_bytes()
 
-    def set_selection(self, profile, state, *, selected, retain=False):
-        self.request.write_text(json.dumps(dict(profile=profile, state=state, selected=selected, retain=retain)), encoding="ascii")
-
-    def exercise(self, scenario, code, *, ready=None, selected=False):
+    def exercise(self, scenario, code, *, ready=None, selected=False, role="child"):
         run = Path(self.enterContext(tempfile.TemporaryDirectory(dir=self.root)))
         loader_receipt = run / "loader-events.txt"
         dll_receipt = run / "dll-events.txt"
         for receipt in (loader_receipt, dll_receipt):
             receipt.touch(exist_ok=False)
         with subprocess.Popen(
-            [sys.executable, "-I", "-B", str(Path(__file__).resolve()), str(self.root),
-             str(self.witness), self.module_digest, scenario],
+            command(role, self.root, self.witness, self.module_digest, scenario),
             cwd=run, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
         ) as proc:
             events = []
@@ -156,28 +179,31 @@ class HostFeasibility(unittest.TestCase):
             return events
 
     def test_unsupported_native_start(self):
-        self.set_selection("optional", "candidate", selected=True)
+        write_selection(self.root, "optional", selected=True)
         self.assertEqual(self.exercise("incumbent", 23), ["child-started", "native-unsupported"])
 
     def test_identity_substitution(self):
-        self.set_selection("optional", "candidate", selected=True)
+        write_selection(self.root, "optional", selected=True)
         # Same name and length, different bytes, even though the helper staged the authentic file first.
         original = self.staged.read_bytes()
         self.staged.write_bytes(original[:-1] + bytes([original[-1] ^ 1]))
         self.assertEqual(self.exercise("clear", 26), ["child-started", "identity-substituted"])
 
     def test_failed_handoff_and_fresh_restoration(self):
+        write_selection(self.root, "previous", selected=True)
+        previous = (self.root / "selection.json").read_bytes(), self.state.read_bytes()
         self.assertEqual(digest(self.staged), self.module_digest)
-        self.request.unlink()
-        self.assertEqual(self.exercise("clear", 25), ["child-started", "handoff-missing"])
-        self.request.write_bytes(self.previous)
-        self.assertEqual(self.request.read_bytes(), self.previous)
-        ready = "running previous marker-kept mapped=0"
-        self.assertEqual(self.exercise("clear", 0, ready=ready),
+        self.assertEqual(self.exercise("clear", 25, role="handoff"),
+                         ["helper-staged", "child-started", "handoff-missing", "helper-restored"])
+        self.assertEqual(((self.root / "selection.json").read_bytes(), self.state.read_bytes()), previous)
+        ready = "running previous mapped=1"
+        # The restored selection must map and start the module; the restored
+        # state must permit a turn. Neither is established by a label readback.
+        self.assertEqual(self.exercise("clear", 0, ready=ready, selected=True),
                          ["child-started", "clear clear clear clear", ready, "stopped mapped=0"])
 
     def test_four_admission_observations_refuse_before_install(self):
-        self.set_selection("optional", "candidate", selected=True)
+        write_selection(self.root, "optional", selected=True)
         for scenario, verdicts in {
             "target-substituted": "present clear clear clear",
             "target-unreadable": "unknown clear clear clear",
@@ -192,20 +218,23 @@ class HostFeasibility(unittest.TestCase):
 
     def test_empty_keeps_the_installed_module_unmapped(self):
         self.assertEqual(digest(self.staged), self.module_digest)
-        self.set_selection("empty", "new", selected=False)
-        ready = "running empty new mapped=0"
+        write_selection(self.root, "empty", selected=False)
+        ready = "running empty mapped=0"
         self.assertEqual(self.exercise("clear", 0, ready=ready),
                          ["child-started", "clear clear clear clear", ready, "stopped mapped=0"])
 
     def test_selected_positive_control_disposed_or_retained(self):
         for retain in (False, True):
             with self.subTest(retain=retain):
-                self.set_selection("optional", "new", selected=True, retain=retain)
-                ready = "running optional new mapped=1"
+                write_selection(self.root, "optional", selected=True, retain=retain)
+                ready = "running optional mapped=1"
                 self.assertEqual(self.exercise("clear", 0, ready=ready, selected=True), [
                     "child-started", "clear clear clear clear", ready, f"stopped mapped={int(retain)}",
                 ])
 
 
 if __name__ == "__main__":
-    sys.exit(child(Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]))
+    role, root, witness, identity, scenario, *args = sys.argv[1:]
+    if role == "handoff":
+        sys.exit(failed_handoff(Path(root), witness, identity, scenario))
+    sys.exit(child(Path(root), witness, identity, scenario, *args))
