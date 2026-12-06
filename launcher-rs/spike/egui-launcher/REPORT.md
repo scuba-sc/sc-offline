@@ -1,4 +1,6 @@
-Historical record: the measurements that chose the glow renderer for the launcher window, taken on one machine on 2026-11-17. Not updated since.
+Historical record: the measurements that chose the glow renderer for the launcher window, taken on one machine on 2026-11-17. The measurements are not updated; one later finding follows.
+
+Later finding, 2026-12-06, same RTX 5070 Ti with NVIDIA driver 621.40: the glow build created its GL 3.3 context ("Starts: yes" below) but never presented a frame, so its window stayed white. The wgpu build drew the window through Vulkan and through Direct3D 12 (screenshots checked). "Starts" in the table below means the context was created, not that a frame was seen. The launcher window and the Rust menu now try wgpu first and fall back to glow (`crates/scol-render`).
 
 # P4 UI spike: egui launcher, glow vs wgpu
 
