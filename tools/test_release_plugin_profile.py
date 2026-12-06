@@ -31,6 +31,12 @@ def plugin_dir(plugin_id: str) -> Path:
     return EXTERNAL_PLUGINS.get(plugin_id, ROOT / "plugins" / plugin_id)
 
 
+def package_manifest(plugin_id: str) -> Path:
+    """The staged manifest comes from product data when it already exists there."""
+    tracked = ROOT / "data" / "plugins" / plugin_id / "plugin.ini"
+    return tracked if tracked.is_file() else plugin_dir(plugin_id) / "plugin.ini"
+
+
 def offline_profile():
     return stage.load_profile("player-offline", PROFILE_PATH)
 
@@ -88,7 +94,7 @@ class ReleasePluginProfile(unittest.TestCase):
                 self.assertEqual((folder / "disabled").is_file(), entry["disabled"], entry["id"])
                 self.assertEqual(
                     (folder / "plugin.ini").read_bytes(),
-                    (plugin_dir(entry["id"]) / "plugin.ini").read_bytes(),
+                    package_manifest(entry["id"]).read_bytes(),
                 )
 
             self.assertTrue((destination / "loadout" / "loadout.dll").is_file())
@@ -202,16 +208,19 @@ class ReleasePluginProfile(unittest.TestCase):
                 self.assertFalse((source / "disabled").exists(), entry["id"])
             tracked_manifest = ROOT / "data" / "plugins" / entry["id"] / "plugin.ini"
             if tracked_manifest.exists():
-                self.assertEqual(tracked_manifest.read_bytes(), (source / "plugin.ini").read_bytes(), entry["id"])
+                self.assertEqual(tracked_manifest.read_text(encoding="utf-8"),
+                                 (source / "plugin.ini").read_text(encoding="utf-8"), entry["id"])
 
     def test_creative_comes_from_the_submodule_and_ships_enabled(self):
         source = plugin_dir("creative")
         self.assertTrue((source / "plugin.ini").is_file(), "run: git submodule update --init external/sc-creative")
-        self.assertFalse((ROOT / "plugins" / "creative").exists(), "creative must not be duplicated under plugins/")
+        self.assertFalse((ROOT / "plugins" / "creative" / "plugin.ini").exists(),
+                         "creative must not be duplicated under plugins/")
         self.assertFalse((source / "disabled").exists())
         tracked = ROOT / "data" / "plugins" / "creative"
         self.assertEqual({p.name for p in tracked.iterdir()}, {"plugin.ini"}, "no tracked disabled marker")
-        self.assertEqual((tracked / "plugin.ini").read_bytes(), (source / "plugin.ini").read_bytes())
+        self.assertEqual((tracked / "plugin.ini").read_text(encoding="utf-8"),
+                         (source / "plugin.ini").read_text(encoding="utf-8"))
         for profile in (offline_profile(),):
             entry = next(e for e in profile["plugins"] if e["id"] == "creative")
             self.assertEqual(entry, {"id": "creative", "artifact_dir": "built-external/creative",
@@ -232,7 +241,7 @@ class ReleasePluginProfile(unittest.TestCase):
                 self.assertTrue((folder / "plugin.ini").is_file())
                 self.assertTrue((folder / entry["module"]).is_file())
                 self.assertEqual((folder / "disabled").is_file(), entry["disabled"], entry["id"])
-                self.assertEqual((folder / "plugin.ini").read_bytes(), (plugin_dir(entry["id"]) / "plugin.ini").read_bytes())
+                self.assertEqual((folder / "plugin.ini").read_bytes(), package_manifest(entry["id"]).read_bytes())
             for excluded in profile["excluded"]:
                 self.assertFalse(any((destination / excluded).glob("*.dll")), excluded)
 

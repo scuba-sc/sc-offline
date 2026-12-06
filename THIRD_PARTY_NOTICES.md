@@ -23,20 +23,18 @@ what the build compiles in and where it comes from. It is not a legal opinion.
 | [Creative](https://github.com/scuba-sc/sc-creative/blob/d91d8b7c01a2b71add2121ae3d0704671ab1a06d/PROVENANCE.md) | `external/sc-creative` at `d91d8b7c01a2b71add2121ae3d0704671ab1a06d`, extracted from sc-offline with history | `data/plugins/creative/creative.dll` | GPL-3.0-only |
 | [Unicode and CPython tables](#unicode-and-cpython-tables) | UCD 16.0.0 and CPython 3.14.0 data via the Rust verifier's table generator | Rust `sc-offline.exe` | Unicode-3.0 and PSF-2.0, respectively |
 
-The other plugin DLLs (`data/plugins/*/`) are built from `plugins/` against the
-published sco-core SDK archive. Creative uses its own pinned source and the same SDK.
+The plugin DLLs (`data/plugins/*/`) use the public headers in the `legacy` development
+kit built from the selected Core source. Plugin sources are under `plugins/` and,
+for Creative, in the `external/sc-creative` submodule.
 The Gear selector's seven borrowed display labels and class mappings are credited to
 [public GPL PR #127](https://github.com/scuba-sc/sc-offline/pull/127),
 head `7ea9731b693bb9042ccbb721099ca88acb80d6f4`.
 
-At this revision `external/sco-core` is pinned to `ef4061b123a1f0b4f449e6c0257078d7348520e3`
-(the commit of the tag `sdk-v2.4.1-rc.1`, SDK 2.4.1 release candidate 1, a published
-GitHub pre-release). The final `sdk-v2.4.1` will move this pin again.
-sco-core keeps its own
-[`THIRD_PARTY_NOTICES.md`](https://github.com/scuba-sc/sco-core/blob/ef4061b123a1f0b4f449e6c0257078d7348520e3/THIRD_PARTY_NOTICES.md)
-and [`docs/legal/third-party-inventory.md`](https://github.com/scuba-sc/sco-core/blob/ef4061b123a1f0b4f449e6c0257078d7348520e3/docs/legal/third-party-inventory.md),
-with each component's source and file hashes. Lua, SQLite and toml++ are not in this
-repository's own tree; they reach the release only through that submodule.
+The default full Core source is the commit recorded by the `external/sco-core` gitlink
+in the sc-offline revision being built. For a local `SCO_CORE_DIR` override, consult the
+notices at that selected revision instead. Core keeps its own `THIRD_PARTY_NOTICES.md`
+and `docs/legal/third-party-inventory.md`, with component sources and file hashes.
+Lua, SQLite and toml++ are not vendored in the sc-offline tree; they come from Core.
 
 ## Rust launcher and menu dependencies
 

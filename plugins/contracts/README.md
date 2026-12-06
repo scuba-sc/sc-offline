@@ -39,13 +39,13 @@ Not run in game. See [docs/status.md](../../docs/status.md).
 
 ## Developer notes
 
-Build against the extracted SDK 2.4.1 `include/` directory, which must hold `sc_missions.h` and `sc_economy.h`.
+Use the extracted `legacy` kit built from the selected Core ([SDK workflows](../../docs/sdk-workflows.md)). Its `include/` must hold `sc_missions.h` and `sc_economy.h`.
 
 ```sh
-cmake -S plugins/contracts -B build-contracts -DSCO_SDK_INCLUDE_DIR=<sdk>/include -DSCO_WORKFLOW_TESTS=ON
-cmake --build build-contracts --config Release --target sc-offline-contracts
+cmake -S plugins/contracts -B build-contracts -DSCO_SDK_INCLUDE_DIR=<kit>/include -DSCO_WORKFLOW_TESTS=ON
+cmake --build build-contracts --config Release
 ctest --test-dir build-contracts -C Release --output-on-failure
 cmake --install build-contracts --config Release --prefix <stage> --component contracts
 ```
 
-`python tools/contracts_sdk_check.py --archive <sdk zip> --sums <SHA256SUMS> --work <new folder> --slice <read|accept|progress|script|economy|metadata>` runs one slice from a verified SDK archive. Details and the other options are in [docs/contracts-sdk.md](../../docs/contracts-sdk.md).
+After the SDK preflight, run `python tools/ci-dev-sdk-proofs.py <assets> <new-work> --feature contracts` for the isolated read slice. For the other slices, see [the Contracts module guide](../../docs/contracts-sdk.md#build-check-and-install).

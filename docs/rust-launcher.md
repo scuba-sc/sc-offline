@@ -36,6 +36,8 @@ How they stack: `scol-cli` calls everything. `scol-ui` calls `scol-install`, `sc
 
 There is no separate product-config crate. The product values (catalogue URL, hosts, trust keys) are in `scol_contract::product`.
 
+`scol-contract` generates its game-build and SDK/ABI facts at build time from the pinned `external/sco-core` source or the checkout named by `SCO_CORE_DIR` in Cargo's environment. The build needs Python 3; set `PYTHON` to choose the interpreter. `tools/update_core.py` refreshes the tracked snapshots and capability references when changing the gitlink. The launcher reports the source SDK version (`sdk/VERSION`), not the development kit label.
+
 Workspace facts that matter:
 
 - The `release` profile keeps `panic = unwind`. The menu DLL catches panics at its exported functions inside the game, which `abort` would defeat. LTO, `opt-level = "s"`, stripped.

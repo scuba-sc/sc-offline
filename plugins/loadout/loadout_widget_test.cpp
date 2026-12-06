@@ -572,7 +572,7 @@ void UnwearableOutfits() {
     Require(!sq42.flags.count(106) && Said(sq42,"Changing outfits isn't turned on."),"async off: one plain sentence, no Wear button");
     sco::features::loadout::Unload();
 }
-// Core 2.4.1 gives clothing, hat, head accessory, head horn and jewellery a slot (22 to 31) while game.loadout.outfit is
+// Core gives clothing, hat, head accessory, head horn and jewellery a slot (22 to 31) while game.loadout.outfit is
 // on. It has no slot for hair, hair colour, eyebrows, head, body, eyes or teeth, so an outfit using one of those is never
 // offered and is refused whole by name; the "left out" count is kept for those.
 void ClothingOutfits() {
@@ -625,7 +625,7 @@ void ClothingOutfits() {
     Require(Said(sq42,"Changing outfits isn't turned on."),"capability off: the refusal says outfits are not turned on");
     outfit_cap=true;
     sco::features::loadout::Unload();
-    // A capability name Core 2.4.1 does not have changes nothing.
+    // A capability name Core does not have changes nothing.
     StartSq42(list,false);
     Require(sq42.outfit_labels==std::vector<std::string>({"Armour"}),"without the outfit capability only armour is offered");
     sco::features::loadout::Unload();

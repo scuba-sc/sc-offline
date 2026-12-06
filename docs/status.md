@@ -4,11 +4,11 @@ This page says what has been run in the real game and what has not. Read it befo
 
 A build, a mock, a signature match or a test without the game does not count as a game result. Only the list under "Seen in game" does.
 
-## This build is a release candidate
+## Release candidate evidence (historical)
 
-You are reading the pages of **0.8.0-rc.2**, the second development pre-release of 0.8.0 for testers. Its game DLLs and plugins are built from the same sources as 0.8.0-rc.1; the launcher window changed ([changelog](../CHANGELOG.md)). It is built from the same sources as the planned 0.8.0 and differs from it only in its version (`0.8.0-rc.2`), these notes and the pins to a release candidate of the SDK. The final 0.8.0 is built after testers have reported, so its binaries will differ from this candidate's, and a run of this candidate does not carry over to it byte for byte.
+**0.8.0-rc.2** was the second development pre-release for testers. Its game DLLs and plugins used the same sources as 0.8.0-rc.1; the launcher window changed ([changelog](../CHANGELOG.md)). See [SDK coordinates](sdk-candidate.md) for the published candidate's SDK identity and the current source build policy.
 
-Not run in game. Nothing in this candidate has been run in the real game as a package. The list under "Seen in game" is unchanged by it. A tester's report of a run belongs in an issue; the maintainer moves a result onto this page only after checking it. The order to test in is in [Release candidates](launcher.md#release-candidates).
+**Not run in game:** the 0.8.0-rc.2 package. Neither that package nor a new source build inherits a game pass from earlier builds. A tester's report belongs in an issue; the maintainer records results here after checking them. The release candidate test order is in [Release candidates](launcher.md#release-candidates).
 
 ## Seen in game
 

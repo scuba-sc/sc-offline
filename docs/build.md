@@ -27,7 +27,9 @@ Two submodules are needed:
 
 In an existing clone, or after a pull that moves a pin, run `git submodule update --init`. Without it, CMake configure and `tools/check.sh` stop and say so.
 
-The host builds from the exact `external/sco-core` commit, which is a development revision of the SDK 2.4.1 line. A fresh checkout needs that commit's objects, and origin cannot serve it until the SDK is published. Rebuild host and Core together. Do not track a moving `main` or copy plugin SDK headers over host source. Plugin proofs use a verified SDK archive instead of the host pin; see [SDK coordinates](sdk-candidate.md).
+The host and the default CI build use full Core source at the exact `external/sco-core` gitlink. The submodule's `branch = main` describes where updates come from; it does not make a normal checkout follow a moving branch. For a local comparison, set `-DSCO_CORE_DIR=<core-checkout>` at configure time, or set the `SCO_CORE_DIR` environment variable before configuring a fresh build. An explicit nonempty cache setting takes precedence over the environment. That changes source selection, not the gitlink. Build any standalone plugin kit from the same selected source.
+
+To advance the recorded Core revision to `origin/main`, run `python tools/update_core.py` from the product root, or `python tools/update_core.py --rev <ref>` to choose a revision explicitly. The script updates the submodule checkout and regenerates the launcher facts (Core SDK/ABI, game builds and capabilities) without staging them. Review and commit the gitlink and generated changes together. An SDK tag, release download or downloaded digest is not needed. See [SDK coordinates](sdk-candidate.md) and [SDK workflows](sdk-workflows.md).
 
 ## Build the two game DLLs (Windows, x64, MSVC)
 
@@ -57,13 +59,15 @@ The `OFF` build is the one that has run in game, so it is the default and the on
 
 The root targets are `dinput8`, the second DLL target, `sc-offline`, `imgui`, three test plugins (`spawn_probe`, `builtins_probe`, `ui_probe`) and the linked sco-core libraries. All use the static CRT. Release enables whole-program optimization.
 
-The host registers no built-in feature plugins. Feature plugins build separately against the verified SDK; see [SDK workflows](sdk-workflows.md). The player release stages the `player-offline` profile of [`tools/release-plugin-profiles.json`](../tools/release-plugin-profiles.json): 12 native modules (spawn, crew, build, mining, npc, inspector, teleport, quantum, contracts, creative, loadout and discord), whose manifests and DLLs staging verifies. Discord keeps its disabled marker. `gear_presets` is a development consumer, TitanLink and voxel_bridge are separate optional bridges, and `sc-mp` is a separate co-presence consumer. The [scuba-engine hostd profiles](https://github.com/scuba-sc/scuba-engine/blob/main/docs/engine/profiles.md) pick plugins for synthetic, headless checks only.
+The host registers no built-in feature plugins. Feature plugins build separately against the public development kit generated from the selected Core source; see [SDK workflows](sdk-workflows.md). The player release stages the `player-offline` profile of [`tools/release-plugin-profiles.json`](../tools/release-plugin-profiles.json): 12 native modules (spawn, crew, build, mining, npc, inspector, teleport, quantum, contracts, creative, loadout and discord), whose manifests and DLLs staging verifies. Discord keeps its disabled marker. `gear_presets` is a development consumer, TitanLink and voxel_bridge are separate optional bridges, and `sc-mp` is a separate co-presence consumer. The [scuba-engine hostd profiles](https://github.com/scuba-sc/scuba-engine/blob/main/docs/engine/profiles.md) pick plugins for synthetic, headless checks only.
 
 No Visual Studio? CI builds on every push to `main`. Download the `dinput8-release` artifact from [Actions](https://github.com/scuba-sc/sc-offline/actions).
 
 ## Build the Rust launcher and menu
 
 The workspace is `launcher-rs/`, 14 crates under `crates/`: `scol-contract`, `scol-config`, `scol-plugins`, `scol-install`, `scol-pcchanges`, `scol-redact`, `scol-mcp`, `scol-catalogue`, `scol-play`, `scol-update`, `scol-ui`, `scol-plugin-manager`, `scol-menu` and `scol-cli`. You need `rustup` (the toolchain is pinned in `launcher-rs/rust-toolchain.toml`: Rust 1.99.0, `x86_64-pc-windows-msvc`) and the MSVC linker from the Visual Studio workload.
+
+Cargo also needs Python 3 to derive the game-build and SDK/ABI facts from the selected Core checkout. If the host was built with a source override, set the `SCO_CORE_DIR` environment variable to the same absolute path for Cargo. A CMake cache setting is not passed to Cargo.
 
 ```powershell
 cd launcher-rs
@@ -211,26 +215,26 @@ This builds the C++ launcher with `-DSCO_UPDATE_TEST` and runs 14 update scenari
 
 ## CI
 
-[`.github/workflows/build.yml`](../.github/workflows/build.yml) runs on pushes to `main`, on pull requests and on `v*` tags. Every job except `release` runs on each pull request and push to `main`. The `check`, `sdk-headers` and `build` jobs check out `external/sco-core` (`submodules: true`).
+[`.github/workflows/build.yml`](../.github/workflows/build.yml) runs on pushes to `main`, pull requests, `v*` tags and manual dispatch. Pinned CI initializes the recorded `external/sco-core` revision. The separate `core-main` workflow is a scheduled or manually dispatched compatibility canary: it builds both host DLLs against Core `main`, runs standalone plugin proofs against a kit built from that source, and checks the launcher contract. It does not move the product pin or substitute for pinned CI.
 
-1. `check` runs `tools/check.sh` and the release manifest tests (`python3 tools/test_release_manifest.py`) on Linux, and compares `src/third_party/imgui` (`imconfig.h`, `imgui.h`, `LICENSE.txt`) with the copy the SDK ships.
+1. `check` runs the Linux checks, including `tools/check.sh`, release manifest tests and ImGui pin checks, and packages the source-bound development `legacy` kit. Plugin jobs use the `development-sdk-kit` artifact from that same CI run.
 2. `no-scans` runs `tools/no-scans.sh`.
 3. `sdk-headers` runs `tools/sdk-headers.py`.
 4. `build` (needs `check`) builds Release x64 with CMake and MSVC, then checks the binaries with `dumpbin` and `mt`. `dinput8.dll` exports `DirectInput8Create` forwarded to System32's `dinput8.dll`. Both files are x64 and import no dynamic C runtime. The launcher's manifest asks for `asInvoker`; the launcher asks for administrator rights itself when it needs them. The DLL contains neither bridge. It uploads `dinput8-release` and `test-plugins` (never part of a release).
-5. The optional bridges are not built in CI. The retired host options `SCO_BRIDGE_TITANLINK` and `SCO_BRIDGE_VOXEL` fail configuration on purpose.
-6. `npc-sdk-posix` / `npc-sdk` and `inspector-sdk-posix` / `inspector-sdk` download and verify the published SDK 2.4.1 release candidate 1 archive (`sdk-v2.4.1-rc.1`), compile outside the host checkout, check exact compiler dependencies, and run each module workflow and published checker. POSIX also runs private-header, private-symbol and transitive-header negative controls. These jobs do not initialize the host submodule. See [SDK workflows](sdk-workflows.md).
+5. TitanLink and voxel_bridge are not linked into the host or staged in the release. The retired host options `SCO_BRIDGE_TITANLINK` and `SCO_BRIDGE_VOXEL` still fail configuration.
+6. `npc-sdk-posix` / `npc-sdk`, `inspector-sdk-posix` / `inspector-sdk` and `loadout-sdk-posix` / `loadout-sdk` use the development kit, compile outside the host checkout, check compiler dependencies and run the applicable module workflows and kit checker. See [SDK workflows](sdk-workflows.md).
 7. `rust-launcher` builds and tests every crate of `launcher-rs/` with clippy `-D warnings`, runs the window self test, builds the C++ launcher from the same source, and runs the comparison scripts that need no game. It checks that the Rust exe reports the version in `src/version.h`, checks the release exes for dynamic CRT imports, runs `cargo deny check`, and uploads `rust-launcher-release` (`sc-offline.exe` and `sc_offline_menu.dll`).
-8. `external-sdk` builds, checks and stages discord, crew, spawn, build, mining, teleport and quantum on Windows against the same published archive. `creative-sdk` does the same for Creative from the `external/sc-creative` submodule, running that repository's `tools/check_creative_sdk.py`. `contracts-sdk` supplies the command-first contracts folder; its providers stay deferred.
+8. Windows consumer jobs check and stage the player plugins against the same kit, including Creative from `external/sc-creative` and the command-first Contracts module.
 9. `launcher-mcp` runs `tools/check_launcher_mcp.py`: protocol, schema, log-limit and redaction tests on Windows. The `build` job runs it again with `--exe` against the built launcher in a scratch install and checks that the server wrote nothing.
-10. `development-sdk-proofs` runs the isolated consumer proofs against the Core the gitlink selects.
-11. `release` runs on tags only and needs the jobs above. It runs `tools/package_release.py` as in the section above, with `--check-tree`. Its first step ("Refuse packaging unless Core is a published SDK release") stops the job unless the `external/sco-core` gitlink is the commit of the published `sdk-v<version>` release, where `<version>` is the SDK that `tools/check_inspector_sdk.py` pins, and every pin in the repository agrees (`tools/bump_sdk_pin.py --check`). The steps to a release are in the [release runbook](release-runbook.md). `gear_presets`, multiplayer, bridges and test plugins are not staged.
+10. `development-sdk-proofs` runs the remaining isolated POSIX consumer proofs and checks the optional bridges on Windows and POSIX. These are build and synthetic checks, not native or gameplay acceptance.
+11. `release` runs on product tags after its required jobs pass. It uses the artifacts built in that run and `tools/package_release.py --check-tree`; no published Core SDK tag or release asset is required. `gear_presets`, multiplayer, bridges and test plugins are not staged. See the [release runbook](release-runbook.md).
 
 Every action is pinned to a commit SHA. The workflow defaults to `contents: read`, and only `release` gets `contents: write`.
 
 ## Release policy
 
 - `v1.x` tags publish as full releases. Every other tag publishes as a pre-release.
-- A tag with `-rc.<number>` (for example `v0.8.0-rc.1`) is a **release candidate**: always a pre-release, never Latest, with its own release text for testers. It may pin the Core commit of a published SDK pre-release `sdk-v<version>-rc.<number>`. A final tag still needs a final SDK tag published as a full release. See the [release candidate steps](release-runbook.md#release-candidate).
+- A tag with `-rc.<number>` (for example `v0.8.0-rc.1`) is a **release candidate**: always a pre-release, never Latest, with its own release text for testers. The maintainer alone decides when to tag, publish or promote a release. See the [release runbook](release-runbook.md#release-candidate).
 - The launcher's default `update_channel = stable` asks GitHub for `/releases/latest`, which never returns a pre-release, and it also refuses one. A `v0.x` release therefore reaches no player through updates until a maintainer promotes it. The [release runbook](release-runbook.md) says when.
 - A maintainer can promote a pre-release to Latest with `gh release edit <tag> --prerelease=false --latest`. That can happen before anyone has played the build. When it does, the release notes and the CHANGELOG say the build is untested.
 - If a promoted build turns out broken, mark an earlier release as Latest again: `gh release edit <tag> --latest`.
@@ -241,4 +245,4 @@ This page does not name the current release, so it cannot go stale. See [Release
 
 `tools/test_fleet_identity.py` is a project-authored GPL-3.0-only fixture. Its `Synthetic_A`, `Synthetic_B` and `Synthetic_C` names are artificial inputs, not a game catalogue or player data. It extracts the legacy fleet mapping, build and retrieve bodies from `src/hooks.cpp` and compiles them with synthetic registry and engine reads. It does not run the game. The release package does not include it.
 
-`tools/test_loadout_content_host.ps1` (Windows x64) takes `-SdkArchive`, `-CoreSourceDir`, `-CMakeExe` and `-GeneratorInstance`. It verifies the pinned SDK archive and Core commit, builds the external Loadout module against the extracted SDK, and runs it with real Core content discovery in a fresh synthetic host. It creates a unique temporary folder and leaves it for inspection. It does not exercise a game, game providers, the launcher or the updater.
+For the separate Windows x64 Loadout host test, run `tools/test_loadout_content_host.ps1` from a Developer PowerShell. It builds and extracts a development kit from the selected Core, builds the Loadout module and exercises real Core content discovery in a fresh synthetic host. The source defaults to `SCO_CORE_DIR` or the pinned checkout; use `-CoreSourceDir` to select another checkout. This test does not exercise a game, game providers, the launcher or the updater.

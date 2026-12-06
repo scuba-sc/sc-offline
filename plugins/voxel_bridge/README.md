@@ -42,13 +42,13 @@ Not run in game. See [docs/status.md](../../docs/status.md).
 
 ## Developer notes
 
-Build in its own tree; it refuses to be added to a host build. Use an extracted SDK 2.4.1 `include/` directory that holds `sc_game_spatial.h` and `sco_ipc.h`. The wire header `sc_voxel_bridge.h` (`VXB1`, version 1, 8 MiB) is MIT-licensed SDK code, and this plugin is GPL-3.0-only. See [docs/bridges.md](../../docs/bridges.md) for the wire and the peer fixture.
+Build in its own tree; it refuses to be added to a host build. Use the extracted `legacy` kit from the selected Core ([SDK workflows](../../docs/sdk-workflows.md)). Its `include/` must hold `sc_game_spatial.h` and `sco_ipc.h`. The wire header `sc_voxel_bridge.h` (`VXB1`, version 1, 8 MiB) is MIT-licensed SDK code; this plugin is GPL-3.0-only. See [Bridges](../../docs/bridges.md) for the wire and peer fixture.
 
 ```sh
-cmake -S plugins/voxel_bridge -B build-voxel -DSCO_SDK_INCLUDE_DIR=<sdk>/include -DSCO_WORKFLOW_TESTS=ON
+cmake -S plugins/voxel_bridge -B build-voxel -DSCO_SDK_INCLUDE_DIR=<kit>/include -DSCO_WORKFLOW_TESTS=ON
 cmake --build build-voxel --config Release --target sc-offline-voxel_bridge voxel-bridge-module-test
 ctest --test-dir build-voxel -C Release --output-on-failure
 cmake --install build-voxel --config Release --prefix <stage> --component voxel_bridge
 ```
 
-The install holds the module, `plugin.ini` and `disabled`. The test is `voxel-bridge-module-workflow`. `python tools/check_voxel_bridge_sdk.py --archive <sdk zip> --sums <SHA256SUMS> --work <new folder outside the checkout>` runs it from a verified SDK archive, checks the compiler dependencies and, on POSIX, the private-header negatives, and loads an enabled copy only inside the checker. Services are queried afresh on every use, and a native fault needs a restart.
+The install holds the module, `plugin.ini` and `disabled`. After the SDK preflight, `python tools/ci-dev-sdk-proofs.py <assets> <new-work> --feature voxel_bridge` runs `voxel-bridge-module-workflow`, checks compiler dependencies and, on POSIX, the private-header negatives. It loads an enabled copy only inside the checker. Services are queried afresh on every use, and a native fault needs a restart.

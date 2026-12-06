@@ -92,9 +92,9 @@ if os.name == 'nt':
     if not bash:
         bash = shutil.which('bash')
 else:
-    bash = None
-if os.name == 'nt' and not bash:
-    raise SystemExit('Git Bash is required on Windows; set SCO_PAIR_TEST_BASH')
+    bash = shutil.which('bash')
+if not bash:
+    raise SystemExit('Bash is required (on Windows, set SCO_PAIR_TEST_BASH if Git Bash is not on PATH)')
 
 with tempfile.TemporaryDirectory(prefix='sc-offline-pair-test-') as tmp:
     base = pathlib.Path(tmp).resolve()
@@ -141,7 +141,7 @@ with tempfile.TemporaryDirectory(prefix='sc-offline-pair-test-') as tmp:
                 expected_core, expected_core_tree]
         if args_override is not None:
             args = args_override
-        command = ([bash] if bash else []) + [str(runner_path or runner), *args]
+        command = [bash, str(runner_path or runner), *args]
         if mode:
             command.append(mode)
         return run(*command, env=env)

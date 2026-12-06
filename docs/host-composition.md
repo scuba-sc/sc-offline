@@ -2,7 +2,7 @@
 
 This page is for host developers. It says how `dinput8.dll` starts sco-core's game-pack host, which lifetime rules it relies on, and what it refuses. None of it has been run in a real game session beyond the startup runs in [status.md](status.md).
 
-Native startup works only with a Core that provides the process-retained composition. CMake probes the selected Core's `include/sco/game/host.h` for `Composition::ProcessRetained` and defines `SCO_CORE_PROCESS_RETAINED_COMPOSITION`. Together with the non-draining stop API (`SCO_CORE_NON_DRAINING_STOP_API`), that makes `NativeActivationAvailable()` true. The Core at the `external/sco-core` gitlink provides both, so startup is on. With an older Core (for example one chosen with `SCO_HOST_SOURCE_DIR`), configure prints that native startup stays refused, and the product refuses: no entry hook, no native Prepare or Start, no product patch, no plugin activation.
+Native startup works only with a Core that provides the process-retained composition. CMake probes the selected Core's `include/sco/game/host.h` for `Composition::ProcessRetained` and defines `SCO_CORE_PROCESS_RETAINED_COMPOSITION`. Together with the non-draining stop API (`SCO_CORE_NON_DRAINING_STOP_API`), that makes `NativeActivationAvailable()` true. The Core at the `external/sco-core` gitlink provides both, so startup is on. With an older Core (for example one chosen with `SCO_CORE_DIR`), configure prints that native startup stays refused, and the product refuses: no entry hook, no native Prepare or Start, no product patch, no plugin activation.
 
 The product selects `Options::composition = ProcessRetained`, which runs the normal app runtime inside the game process. Three rules apply. Neither Core nor this product proves them.
 
@@ -16,9 +16,7 @@ Not established: engine-object lifetime inside hooks, real hook behavior, reader
 
 ## Host source
 
-The default host builds from the exact `external/sco-core` gitlink, a development revision of the SDK 2.4.1 line. The published SDK source is a separate reference; see [SDK coordinates](sdk-candidate.md).
-
-For local development, select an extracted `host-source-sc` kit with `-DSCO_HOST_SOURCE_DIR=<extracted-source-root>`. The override changes neither the committed pin nor the external plugin archive. A kit must provide `sco_game_host`; a missing target is a configure error.
+The default host builds from the full Core source at the exact `external/sco-core` gitlink. For local development use `-DSCO_CORE_DIR=<core-checkout>` or set the `SCO_CORE_DIR` environment variable for a fresh configure. That does not change the committed pin. Build a new public kit from the same checkout if you also test standalone plugins; their configure uses the extracted kit's `include/`, not host source. See [Build](build.md#get-the-source) and [SDK workflows](sdk-workflows.md).
 
 ## Strict owned host
 
@@ -41,7 +39,7 @@ A failed or uncertain Stop latches restart refusal. The process, module and back
 
 ```sh
 cmake -S tools/offline-host -B <outside-build-root> \
-  -DSCO_HOST_SOURCE_DIR="$PWD/external/sco-core"
+  -DSCO_CORE_DIR="$PWD/external/sco-core"
 cmake --build <outside-build-root> --target sc_offline_host_composition
 ```
 

@@ -4,14 +4,14 @@ TitanLink and voxel_bridge are independent, optional native plugins: [`plugins/t
 
 ## Build, install and enable
 
-1. Get an identified SDK that contains the IPC and spatial reads and full-pose conversion. The published SDK 2.4.1 release candidate 1 archive (`sco-sdk-2.4.1.zip`, tag `sdk-v2.4.1-rc.1`) does (`sco_ipc.h`, `sc_game_spatial.h`). Use no private host headers.
+1. Build and extract the `legacy` kit from the selected Core as described in [SDK workflows](sdk-workflows.md). The kit supplies the public IPC and spatial contracts (`sco_ipc.h`, `sc_game_spatial.h`). Use no private host headers.
 2. Configure each bridge on its own:
 
    ```text
-   cmake -S plugins/titanlink -B titan-build -DSCO_SDK_INCLUDE_DIR=<sdk>/include
+   cmake -S plugins/titanlink -B titan-build -DSCO_SDK_INCLUDE_DIR=<kit>/include
    cmake --build titan-build --target sc-offline-titanlink
    cmake --install titan-build --prefix bridge-stage --component titanlink
-   cmake -S plugins/voxel_bridge -B voxel-build -DSCO_SDK_INCLUDE_DIR=<sdk>/include
+   cmake -S plugins/voxel_bridge -B voxel-build -DSCO_SDK_INCLUDE_DIR=<kit>/include
    cmake --build voxel-build --target sc-offline-voxel_bridge
    cmake --install voxel-build --prefix bridge-stage --component voxel_bridge
    ```
@@ -38,7 +38,7 @@ Not verified: Windows and MSVC builds, cross-process IPC, GPU and shared handles
 
 ## The wire
 
-Both channels follow `sc_ipc.h`: the 64-byte `sc_ipc_hdr` at offset 0 (magic `SCIO`, version, pids, epoch, both heartbeats, size, `layout_id` / `layout_version`, state), then seqlock **blocks** (`sc_ipc_block`, 16 bytes, then the struct) and single-producer **rings** (`sc_ipc_ring`, 192 bytes, then the capacity) at the offsets in the tables. The layouts are defined once, in sco-core's SDK: [`sc_titanlink.h`](../external/sco-core/include/sc_titanlink.h) and [`sc_voxel_bridge.h`](../external/sco-core/include/sc_voxel_bridge.h), MIT, plain C11 / C++20, with every size and offset pinned by `static_assert`s (and by sco-core's `tests/abi_titanlink.c` and `tests/abi_voxel_bridge.c`; [sco-core docs/ipc.md, Bridge layouts](../external/sco-core/docs/ipc.md#bridge-layouts)). Independent modules use extracted public SDK headers; the peer needs only those three MIT headers. The other side vendors the same headers from the SDK zip; its `TL_LAYOUT_VERSION` / `VX_LAYOUT_VERSION` must equal sc-offline's, or `sc_ipc_attach` refuses the channel (`SC_IPC_MISMATCH`). This page describes the same layouts in prose. Everything is little-endian, with natural alignment.
+Both channels follow `sc_ipc.h`: the 64-byte `sc_ipc_hdr` at offset 0 (magic `SCIO`, version, pids, epoch, both heartbeats, size, `layout_id` / `layout_version`, state), then seqlock **blocks** (`sc_ipc_block`, 16 bytes, then the struct) and single-producer **rings** (`sc_ipc_ring`, 192 bytes, then the capacity) at the offsets in the tables. The layouts are defined once, in sco-core's SDK: [`sc_titanlink.h`](../external/sco-core/include/sc_titanlink.h) and [`sc_voxel_bridge.h`](../external/sco-core/include/sc_voxel_bridge.h), MIT, plain C11 / C++20, with every size and offset pinned by `static_assert`s (and by sco-core's `tests/abi_titanlink.c` and `tests/abi_voxel_bridge.c`; [sco-core docs/ipc.md, Bridge layouts](../external/sco-core/docs/ipc.md#bridge-layouts)). Independent modules use the extracted public kit headers; the peer needs only those three MIT headers. The other side vendors the same wire headers; its `TL_LAYOUT_VERSION` / `VX_LAYOUT_VERSION` must equal sc-offline's, or `sc_ipc_attach` refuses the channel (`SC_IPC_MISMATCH`). This page describes the same layouts in prose. Everything is little-endian, with natural alignment.
 
 **What the other side must do:**
 

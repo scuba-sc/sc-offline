@@ -8,6 +8,8 @@ None of this has been run in game; see [docs/status.md](../docs/status.md).
 
 Needs rustup and cargo on `PATH`. The toolchain is pinned in `rust-toolchain.toml` (1.99.0, target `x86_64-pc-windows-msvc`). On Windows the MSVC linker must be reachable (Visual Studio 2022 or newer Build Tools). `cargo deny` is a separate tool: `cargo install cargo-deny --locked`.
 
+The build also needs Python 3 and the initialized `external/sco-core` submodule. For a local Core override, set `SCO_CORE_DIR` in the environment to an absolute checkout path before running Cargo. Cargo derives the launcher game-build and SDK/ABI facts from the selected source, not from a published kit. Set `PYTHON` to select a particular Python interpreter.
+
 ```
 cd launcher-rs
 cargo build --release --workspace --locked
@@ -28,7 +30,7 @@ Release settings: LTO, `opt-level = "s"`, stripped, `panic = "unwind"` (the menu
 
 - `crates/`: `scol-contract`, `scol-config`, `scol-install`, `scol-pcchanges`, `scol-play`, `scol-update`, `scol-plugins`, `scol-catalogue`, `scol-plugin-manager`, `scol-redact`, `scol-mcp`, `scol-ui`, `scol-cli`, `scol-menu`. Add a crate by creating `crates/<name>/`; the root `Cargo.toml` takes `crates/*`. `Cargo.lock` is committed.
 - `tests/`: parity scripts, golden files and test vectors. Each folder has a README.
-- The renderer experiment moved to private evidence storage; the [renderer decision](../docs/rust-launcher.md#decisions) remains in the product docs.
+- [`scol-render`](crates/scol-render/) shares wgpu-first renderer selection with the launcher and menu. See the [renderer decision](../docs/rust-launcher.md#decisions).
 
 ## Rules
 

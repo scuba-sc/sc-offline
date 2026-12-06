@@ -44,15 +44,15 @@ Not run in game. See [docs/status.md](../../docs/status.md).
 
 ## Developer notes
 
-Build in its own tree, against an extracted SDK 2.4.1 `include/` directory that holds `sco_ipc.h` and `sc_game_spatial.h`. The wire header `sc_titanlink.h` (layout `0x314B4C54`, 64 KiB) is MIT-licensed SDK code; this plugin is GPL-3.0-only. See [docs/bridges.md](../../docs/bridges.md) for the wire and the peer fixture.
+Build in its own tree using the extracted `legacy` kit from the selected Core ([SDK workflows](../../docs/sdk-workflows.md)). Its `include/` must hold `sco_ipc.h` and `sc_game_spatial.h`. The wire header `sc_titanlink.h` (layout `0x314B4C54`, 64 KiB) is MIT-licensed SDK code; this plugin is GPL-3.0-only. See [Bridges](../../docs/bridges.md) for the wire and peer fixture.
 
 ```sh
-cmake -S plugins/titanlink -B build-titanlink -DSCO_SDK_INCLUDE_DIR=<sdk>/include -DSCO_WORKFLOW_TESTS=ON
+cmake -S plugins/titanlink -B build-titanlink -DSCO_SDK_INCLUDE_DIR=<kit>/include -DSCO_WORKFLOW_TESTS=ON
 cmake --build build-titanlink --target sc-offline-titanlink titanlink-module-test
 ctest --test-dir build-titanlink -R "^titanlink-module-workflow$" --output-on-failure
 cmake --install build-titanlink --component titanlink --prefix <stage>
 ```
 
-The install holds the module, `plugin.ini` and `disabled`. `python tools/check_titanlink_sdk.py --archive <sdk zip> --sums <SHA256SUMS> --work <new folder outside the checkout>` checks the module from a verified SDK archive. It traces all four translation units and rejects private headers and symbols.
+The install holds the module, `plugin.ini` and `disabled`. After the SDK preflight, `python tools/ci-dev-sdk-proofs.py <assets> <new-work> --feature titanlink` checks the isolated module. It traces all four translation units and rejects private headers and symbols.
 
 Files: `titanlink.cpp` (commands and link), `platform.cpp` (launch, key forwarding, window placement), `overlay.cpp` (the overlay window), `frame_valid.h` and `math.h` (frame checks and pose math). Unload joins the overlay worker before it closes the channel. A native fault needs a restart.
