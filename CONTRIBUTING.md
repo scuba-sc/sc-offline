@@ -45,9 +45,29 @@ PRs are squash-merged. Keep one change per PR.
 - In `src/`, don't put `__try` in a function that owns objects with destructors (such as `std::string`); MSVC rejects it (C2712) and `tools/check.sh` screens for it.
 - Write messages players will read in plain words: what happened and what to do.
 
+## File provenance
+
+Run `python tools/ip_audit.py repo` before opening a PR. The check uses Git's index,
+so stage new files before running it. In [the provenance ledger](docs/legal/provenance.json),
+record the source, licence, and status for new files not already covered by a suitable
+rule. Put specific origins above directory rules. Cite the upstream revision or other
+verifiable source for borrowed, generated, and interoperability material; keep applicable
+credit and licence text in [Third-party notices](THIRD_PARTY_NOTICES.md).
+
+If the source or redistribution rights are unknown, mark the entry `unresolved` and
+say what evidence is missing. Any matching `unresolved` rule blocks the source check,
+even under broader coverage. `needs-review` identifies a recorded origin with a remaining
+review question; it is not distribution approval.
+
 ## Releases
 
 Maintainers tag releases; contributors don't need to bump versions. See [Release policy](docs/build.md#release-policy) and the [release runbook](docs/release-runbook.md).
+
+Release packaging checks that each staged file maps to a recipe in the ledger or to a
+recorded source copied in place. For new build outputs or renamed inputs, add a recipe
+with the inputs and how they are built or copied. A staging pass checks coverage, not
+licence clearance or build authenticity. CI runs the source check before publication;
+maintainers still review the release inputs, linked dependency notices, and artifact hashes.
 
 ## License
 

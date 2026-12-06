@@ -73,6 +73,7 @@ def _load(name: str, file: str):
 
 manifest_tool = _load("release_manifest", "release-manifest.py")
 stage_tool = _load("stage_release_plugins", "stage-release-plugins.py")
+provenance_tool = _load("ip_audit", "ip_audit.py")
 
 # Files copied to the top of the folder: (source relative to --source, name in the package).
 TOP_FILES = (
@@ -139,11 +140,11 @@ def copy_with_parents(source: Path, rels: list[str], dest: Path) -> None:
         shutil.copyfile(source / rel, target)
 
 
-def stage_data(source: Path, pkg: Path) -> None:
-    """docs/ and data/ as the player gets them, with the two list packs the release adds."""
+def stage_data(source: Path, pkg: Path) -> list[str]:
+    """Stage docs and data, returning the source paths copied to the same package path."""
     docs = [f for f in tracked(source, "docs") if not f.startswith(NOT_PACKAGED)]
-    copy_with_parents(source, docs, pkg)
-    copy_with_parents(source, tracked(source, "data", exclude=(LEGACY_BUILDABLES,)), pkg)
+    direct = docs + tracked(source, "data", exclude=(LEGACY_BUILDABLES,))
+    copy_with_parents(source, direct, pkg)
     # Ordinary public catalog pack; originals remain user-editable sources.
     picker = pkg / "data/plugins/picker_catalog/lists"
     picker.mkdir(parents=True, exist_ok=True)
@@ -167,6 +168,7 @@ def stage_data(source: Path, pkg: Path) -> None:
     (build / "lists").mkdir(parents=True, exist_ok=True)
     shutil.copyfile(source / "data/plugins/build_catalog/plugin.ini", build / "plugin.ini")
     shutil.copyfile(source / LEGACY_BUILDABLES, build / "lists/buildables.txt")
+    return direct
 
 
 _SCHEME_RE = re.compile(r"^(?:[A-Za-z][A-Za-z0-9+.\-]*:|//)")
@@ -309,7 +311,8 @@ def build(args: argparse.Namespace) -> tuple[Path, Path]:
         stage_binaries(args, pkg)
         for src, name in TOP_FILES:
             shutil.copyfile(source / src, pkg / name)
-        stage_data(source, pkg)
+        direct_copies = stage_data(source, pkg)
+        direct_copies.extend(dst for src, dst in TOP_FILES if src == dst)
         if not args.no_plugins:
             profile = stage_tool.load_profile(args.profile, Path(args.profile_file))
             stage_tool.stage_profile(profile, Path(args.artifact_root), pkg / "data/plugins")
@@ -328,6 +331,9 @@ def build(args: argparse.Namespace) -> tuple[Path, Path]:
         version, count = manifest_tool.write(str(pkg), tag, commit, version_h,
                                              require=manifest_tool.LAUNCHER_REQUIRED)
         print(f"manifest.json: {tag} (version {version}), {count} files")
+        files = manifest_tool.walk(pkg) + [manifest_tool.NAME]
+        provenance_tool.check_stage(source, files, direct_copies)
+        print(f"release provenance: {len(files)} staged files map to recipes")
         archive = out / f"{pkg.name}.zip"
         if not args.no_zip:
             zip_folder(pkg, archive)
