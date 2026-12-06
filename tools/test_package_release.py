@@ -297,7 +297,7 @@ class PackageRelease(unittest.TestCase):
             pr.main(argv)
 
     def test_empty_binary_is_refused(self):
-        put(self.bin / "menu.dll", b"")
+        put(self.bin / "sc_offline_menu.dll", b"")
         self.assertEqual(pr.main(self.argv()), 1)
         self.assertFalse(self.pkg().exists())
 

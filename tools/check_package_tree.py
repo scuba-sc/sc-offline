@@ -74,8 +74,6 @@ import sys
 from pathlib import Path
 from urllib.parse import unquote
 
-from rust_dependency_notices import NOTICE_NAME
-
 REPO = Path(__file__).resolve().parent.parent
 
 # (plugin id, list name) -> (policy, where the source decides it). `required`: its absence makes a
@@ -395,9 +393,9 @@ def load_tree(tree, problems):
                  'sc_offline_menu.dll'):
         if not (tree / name).is_file():
             problems.error(f'package: {name} is missing from {tree.name}')
-    notices = tree / NOTICE_NAME
+    notices = tree / 'RUST_THIRD_PARTY_NOTICES.txt'
     if not notices.is_file() or notices.is_symlink() or notices.stat().st_size == 0:
-        problems.error(f'package: {NOTICE_NAME} is missing or empty')
+        problems.error(f'package: {notices.name} is missing or empty')
     check_game_dlls(tree, problems)
     check_binary_paths(tree, problems)
     if not root.is_dir():
