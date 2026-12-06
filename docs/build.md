@@ -65,6 +65,9 @@ No Visual Studio? CI builds on every push to `main`. Download the `dinput8-relea
 
 The workspace is `launcher-rs/`, 14 crates under `crates/`: `scol-contract`, `scol-config`, `scol-plugins`, `scol-install`, `scol-pcchanges`, `scol-redact`, `scol-mcp`, `scol-catalogue`, `scol-play`, `scol-update`, `scol-ui`, `scol-plugin-manager`, `scol-menu` and `scol-cli`. You need `rustup` (the toolchain is pinned in `launcher-rs/rust-toolchain.toml`: Rust 1.99.0, `x86_64-pc-windows-msvc`) and the MSVC linker from the Visual Studio workload.
 
+Before `cargo test`, [generate the C++ MCP replay vectors](../launcher-rs/tests/mcp-vectors/README.md)
+and set `SCOL_MCP_VECTORS` in the test shell.
+
 ```powershell
 cd launcher-rs
 cargo fmt --all --check

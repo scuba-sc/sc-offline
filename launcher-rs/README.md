@@ -8,6 +8,9 @@ None of this has been run in game; see [docs/status.md](../docs/status.md).
 
 Needs rustup and cargo on `PATH`. The toolchain is pinned in `rust-toolchain.toml` (1.99.0, target `x86_64-pc-windows-msvc`). On Windows the MSVC linker must be reachable (Visual Studio 2022 or newer Build Tools). `cargo deny` is a separate tool: `cargo install cargo-deny --locked`.
 
+Before running the workspace tests, [generate the C++ MCP replay vectors](tests/mcp-vectors/README.md)
+and set `SCOL_MCP_VECTORS` in the test shell.
+
 ```
 cd launcher-rs
 cargo build --release --workspace --locked

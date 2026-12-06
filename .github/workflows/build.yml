@@ -684,7 +684,19 @@ jobs:
       - name: Build every crate (release, locked, build-machine paths remapped)
         shell: bash
         run: python ../tools/build_rust_release.py --target-dir target --out "$RUNNER_TEMP/rust-release"
+      - name: Generate the C++ MCP replay vectors
+        working-directory: .
+        shell: pwsh
+        run: |
+          $build = Join-Path $env:RUNNER_TEMP "launcher-mcp-vectors"
+          cmake -S tools/launcher-mcp -B "$build" -G "Visual Studio 18 2026" -A x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build "$build" --config Release --target launcher_mcp_dump --parallel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ctest --test-dir "$build" -C Release -R '^launcher_mcp_vectors$' --output-on-failure --no-tests=error
       - name: Test every crate (locked)
+        env:
+          SCOL_MCP_VECTORS: ${{ runner.temp }}/launcher-mcp-vectors/vectors.json
         run: cargo test --locked --workspace
       - name: Window self test (no window, no GPU; fixture index and TEST key, never a release build)
         run: cargo run --locked -p scol-ui --features fixtures -- --ui-self-test
