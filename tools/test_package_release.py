@@ -7,6 +7,7 @@
 No game, no real binaries, no network: the "exes" are small byte strings. This proves the folder
 layout, the manifest and the zip round trip; it does not prove that any binary works.
 """
+from collections import Counter
 import hashlib
 import importlib.util
 import json
@@ -16,6 +17,8 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+
+from rust_dependency_notices import NOTICE_NAME, render
 
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
@@ -100,9 +103,15 @@ class PackageRelease(unittest.TestCase):
             put(folder / f"{plugin}.dll", f"module {plugin}")
             if disabled:
                 put(folder / "disabled", "")
-        put(self.bin / "rust.exe", b"MZ rust launcher")
+        put(self.bin / "sc-offline.exe", b"MZ rust launcher")
         put(self.bin / "classic.exe", b"MZ classic launcher")
-        put(self.bin / "menu.dll", b"MZ rust menu")
+        put(self.bin / "sc_offline_menu.dll", b"MZ rust menu")
+        workspace = self.src / "launcher-rs"
+        put(workspace / "Cargo.lock", "version = 4\n")
+        put(workspace / "deny.toml", '[licenses]\nallow = ["MIT"]\n')
+        self.notices = self.bin / NOTICE_NAME
+        package = {"name": "fixture", "version": "1.0.0", "license": "MIT", "source": "registry+https://example.invalid"}
+        put(self.notices, render(workspace, self.bin, [(package, {"LICENSE-MIT": "Fixture licence text.\n"})], Counter(MIT=1)))
         put(self.bin / "dinput8.dll", b"MZ mod")
         put(self.bin / "dinput8-rust-menu.dll", b"MZ mod with the rust menu hook")
         self.profile = base / "profiles.json"
@@ -121,8 +130,9 @@ class PackageRelease(unittest.TestCase):
 
     def argv(self, *extra, tag="v0.8.0"):
         return ["--tag", tag, "--out", str(self.out), "--source", str(self.src),
-                "--rust-exe", str(self.bin / "rust.exe"), "--classic-exe", str(self.bin / "classic.exe"),
-                "--menu-dll", str(self.bin / "menu.dll"), "--dinput8", str(self.bin / "dinput8.dll"),
+                "--rust-exe", str(self.bin / "sc-offline.exe"), "--classic-exe", str(self.bin / "classic.exe"),
+                "--menu-dll", str(self.bin / "sc_offline_menu.dll"), "--rust-notices", str(self.notices),
+                "--dinput8", str(self.bin / "dinput8.dll"),
                 "--dinput8-rust-menu", str(self.bin / "dinput8-rust-menu.dll"),
                 "--artifact-root", str(self.art), "--profile", "synthetic", "--profile-file", str(self.profile),
                 "--commit", COMMIT, *extra]
@@ -164,8 +174,9 @@ class PackageRelease(unittest.TestCase):
                          (1, "0.8.0", "v0.8.0", COMMIT))
         listed = {entry["path"] for entry in manifest["files"]}
         for name in ("sc-offline.exe", "sc-offline-classic.exe", "sc_offline_menu.dll", "dinput8.dll",
-                     "dinput8-rust-menu.dll"):
+                     "dinput8-rust-menu.dll", NOTICE_NAME):
             self.assertIn(name, listed)
+        self.assertEqual((pkg / NOTICE_NAME).read_bytes(), self.notices.read_bytes())
         self.assertNotIn("manifest.json", listed)
         archive = self.out / "sc-offline-v0.8.0.zip"
         with zipfile.ZipFile(archive) as z:
@@ -173,6 +184,19 @@ class PackageRelease(unittest.TestCase):
             self.assertEqual(names, {f"sc-offline-v0.8.0/{p}" for p in listed | {"manifest.json"}})
             mode = z.getinfo("sc-offline-v0.8.0/sc-offline.sh").external_attr >> 16
             self.assertEqual(mode & 0o111, 0o111)
+
+    def test_refuses_missing_or_stale_rust_notices(self):
+        args = pr.parser().parse_args(self.argv())
+        data = self.notices.read_bytes()
+        self.notices.unlink()
+        with self.assertRaisesRegex(pr.PackageError, NOTICE_NAME):
+            pr.build(args)
+        self.assertFalse(self.pkg().exists())
+        self.notices.write_bytes(data)
+        put(self.bin / "sc_offline_menu.dll", b"MZ another build")
+        with self.assertRaisesRegex(ValueError, "sc_offline_menu.dll SHA-256 does not match"):
+            pr.build(args)
+        self.assertFalse(self.pkg().exists())
 
     def test_links_outside_the_package_become_absolute_at_the_tag(self):
         self.assertEqual(pr.main(self.argv()), 0)

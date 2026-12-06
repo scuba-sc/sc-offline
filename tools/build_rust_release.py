@@ -33,9 +33,11 @@ import sys
 import tomllib
 from pathlib import Path
 
+from rust_dependency_notices import RELEASE_FEATURES, RELEASE_ROOTS
+
 HERE = Path(__file__).resolve().parent
 SOURCE_DEFAULT = HERE.parent
-OUTPUTS = ("sc-offline.exe", "sc_offline_menu.dll")
+OUTPUTS = tuple(RELEASE_ROOTS.values())
 
 
 class BuildError(Exception):
@@ -107,7 +109,7 @@ def toml_array(items: list[str]) -> str:
 
 def cargo_command(workspace: Path, target_dir: Path) -> list[str]:
     key, _ = rustflags_key(workspace, host_triple())
-    return ["cargo", "build", "--locked", "--release", "--workspace",
+    return ["cargo", "build", "--locked", "--release", "--workspace", *RELEASE_FEATURES,
             "--config", f"{key}={toml_array(remap_flags(workspace, target_dir))}"]
 
 

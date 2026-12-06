@@ -86,9 +86,15 @@ Build the binaries that go into a release package with `tools/build_rust_release
 
 ```powershell
 python tools/build_rust_release.py --target-dir <scratch folder> --out <folder>
+cargo install cargo-deny --locked --version 0.21.0
+python tools/rust_dependency_notices.py --release-dir <folder> --out <folder>\RUST_THIRD_PARTY_NOTICES.txt
 ```
 
 It runs `cargo build --locked --release --workspace` in `launcher-rs/` and copies `sc-offline.exe` and `sc_offline_menu.dll` into `--out`. `--source <repository root>` picks another checkout, and `--dry-run` prints the cargo command and builds nothing. The reason: a plain release build writes the builder's cargo home, toolchain folder and target folder, which can include a Windows user name, into the binaries (panic messages carry source paths). The script remaps those folders to fixed names, keeps the flags in `launcher-rs/.cargo/config.toml` (static C runtime, reproducible link), ignores a `RUSTFLAGS` variable because it would replace them, and then scans both files for build-machine paths. A hit fails the build. It installs, tags and publishes nothing. Pass its two output files to `package_release.py` as `--rust-exe` and `--menu-dll`.
+
+Generate the notices after building, while the Cargo registry cache has the release dependencies.
+The generator checks `launcher-rs/deny.toml` and recovers omitted notices from pinned upstream
+sources. Pass the resulting file to `package_release.py` as `--rust-notices`.
 
 Outputs in `target\release\`: `sc-offline.exe` (about 6 MB, no dynamic C runtime), `sc_offline_menu.dll`, `scol-pm.exe`, and `scol.exe` (an alias of `sc-offline.exe` for the comparison scripts).
 
@@ -120,6 +126,7 @@ python tools/package_release.py --tag v0.8.0 --out dist `
   --rust-exe  <out>\sc-offline.exe `
   --classic-exe build\bin\Release\sc-offline.exe `
   --menu-dll  <out>\sc_offline_menu.dll `
+  --rust-notices <out>\RUST_THIRD_PARTY_NOTICES.txt `
   --dinput8   build\bin\Release\dinput8.dll `
   --dinput8-rust-menu build\bin\Release\dinput8-rust-menu.dll `
   --artifact-root <folder with built-external\, built-inspector\, built-npc\, built-contracts\> `
@@ -135,6 +142,7 @@ It writes `dist\sc-offline-v0.8.0\` and `dist\sc-offline-v0.8.0.zip`:
 | `dinput8.dll` | the mod built with `SCO_HOST_MENU_CLIENT=OFF` (`--dinput8`); installed by default |
 | `dinput8-rust-menu.dll` | the mod built with `SCO_HOST_MENU_CLIENT=ON` (`--dinput8-rust-menu`); installed as `dinput8.dll` only when `menu = rust` |
 | `sc_offline_menu.dll` | the Rust menu (`--menu-dll`) |
+| `RUST_THIRD_PARTY_NOTICES.txt` | the generated licences and notices bound to the two Rust binaries (`--rust-notices`) |
 | `sc-offline.ini`, `sc-offline.sh`, `README.md`, `CHANGELOG.md`, `LICENSE`, `THIRD_PARTY_NOTICES.md` | the repository |
 | `docs\`, `data\` | the tracked files (`git ls-files`; `data\buildables.txt` moves into the `build_catalog` pack) |
 | `data\plugins\picker_catalog`, `build_catalog`, `locations_catalog`, `loadout_lists` | list packs copied from `data\ships.txt`, `npcs.txt`, `buildables.txt`, `locations.txt`, `items.txt`, `outfits.txt` and `loadout_slots.txt` |
