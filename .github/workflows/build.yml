@@ -677,13 +677,6 @@ jobs:
           cargo --version
       - name: Clippy, warnings are errors
         run: cargo clippy --workspace --all-targets -- -D warnings
-      # tools/build_rust_release.py is the release build: `cargo build --locked --release --workspace` with the
-      # cargo home, toolchain, workspace and target folder remapped out of the binaries, then a scan of both
-      # release files for build-machine paths. The binaries land in target/release (used by the steps below)
-      # and are copied to RUNNER_TEMP/rust-release for the upload.
-      - name: Build every crate (release, locked, build-machine paths remapped)
-        shell: bash
-        run: python ../tools/build_rust_release.py --target-dir target --out "$RUNNER_TEMP/rust-release"
       - name: Generate the C++ MCP replay vectors
         working-directory: .
         shell: pwsh
@@ -694,6 +687,13 @@ jobs:
           cmake --build "$build" --config Release --target launcher_mcp_dump --parallel
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ctest --test-dir "$build" -C Release -R '^launcher_mcp_vectors$' --output-on-failure --no-tests=error
+      # tools/build_rust_release.py is the release build: `cargo build --locked --release --workspace` with the
+      # cargo home, toolchain, workspace and target folder remapped out of the binaries, then a scan of both
+      # release files for build-machine paths. The binaries land in target/release (used by the steps below)
+      # and are copied to RUNNER_TEMP/rust-release for the upload.
+      - name: Build every crate (release, locked, build-machine paths remapped)
+        shell: bash
+        run: python ../tools/build_rust_release.py --target-dir target --out "$RUNNER_TEMP/rust-release"
       - name: Test every crate (locked)
         env:
           SCOL_MCP_VECTORS: ${{ runner.temp }}/launcher-mcp-vectors/vectors.json
