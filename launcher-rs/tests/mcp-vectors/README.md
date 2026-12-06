@@ -7,28 +7,36 @@ must give the same bytes. Synthetic data only: made-up names, ids and paths. Non
 | File | Written by | Holds |
 |---|---|---|
 | `scenarios.json` | people | The inputs: redaction cases, MCP sessions over a fake platform, stdio framing cases. No expected results. |
-| `vectors.json` | `tools/launcher-mcp/dump.cpp` (the C++ code) | Every scenario with the result of `launcher/mcp_server.h` and `launcher/redact.h`, plus every `Redact` and `RedactWith` call that `tools/launcher_mcp_test.cpp` makes. |
+| `<build directory>/vectors.json` | `tools/launcher-mcp/dump.cpp` (the C++ code) | Every scenario with the result of `launcher/mcp_server.h` and `launcher/redact.h`, plus every `Redact` and `RedactWith` call that `tools/launcher_mcp_test.cpp` makes. |
 
-Do not edit `vectors.json` by hand.
+## Generate the oracle (C++ side)
 
-## Rewrite or check the vectors (C++ side)
+From the repository root, with CMake and a C++ toolchain installed (Windows PowerShell example):
 
+```powershell
+cmake -S tools/launcher-mcp -B build/launcher-mcp -G "Visual Studio 17 2022" -A x64
+cmake --build build/launcher-mcp --config Release --target launcher_mcp_dump
+ctest --test-dir build/launcher-mcp -C Release -R '^launcher_mcp_vectors$' --output-on-failure
 ```
-cmake -S tools/launcher-mcp -B build-mcp
-cmake --build build-mcp --config Release --target launcher_mcp_dump
-build-mcp/Release/launcher_mcp_dump launcher-rs/tests/mcp-vectors/scenarios.json launcher-rs/tests/mcp-vectors/vectors.json
-```
 
-`ctest` in that build folder has a test, `launcher_mcp_vectors`, that regenerates the vectors in memory and fails when
-they differ from the committed file. The dump also runs the whole C++ check suite first (its `main` is renamed in a
-copy that CMake writes into the build folder), so a failing C++ check stops it.
+Use the CMake generator for your installed compiler. `launcher_mcp_vectors` runs the C++ check suite,
+reads the tracked `scenarios.json`, and writes `vectors.json` to the CMake build directory. The oracle
+is not committed. Regenerate it after changes to the scenarios or C++ reference.
 
 ## Replay (Rust side)
 
-```
+In the same shell, from the repository root:
+
+```powershell
+$env:SCOL_MCP_VECTORS = (Resolve-Path build/launcher-mcp/vectors.json).Path
 cd launcher-rs
-cargo test -p scol-redact -p scol-mcp
+cargo test --locked -p scol-redact -p scol-mcp --test vectors
+cargo test --locked --workspace
 ```
+
+Set `SCOL_MCP_VECTORS` to the absolute path of the generated file if you use a different build folder.
+Both Rust replay tests require this file and fail if it is missing. The `rust-launcher` CI job generates
+the same C++ oracle before running the workspace tests.
 
 - `crates/scol-redact/tests/vectors.rs` redacts every input and compares the output and the learned lists
   (`priority`, `learned`, `legacy`, and the two dropped counters).

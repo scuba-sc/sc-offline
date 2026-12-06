@@ -11,7 +11,6 @@
 //      fake platform) and stdio framing cases. This file holds only inputs; the dump adds the expected results.
 //
 //   launcher_mcp_dump <scenarios.json> <vectors.json>           write the vectors
-//   launcher_mcp_dump --check <scenarios.json> <vectors.json>   regenerate and require the same bytes
 //
 // Text in the JSON is a string, {"hex":"..."} (bytes that are not valid UTF-8), {"repeat":{"unit":T,"count":N}},
 // {"lines":{"template":"... {n} ...","from":A,"to":B}} (one line per n) or an array of those (concatenated).
@@ -495,32 +494,18 @@ std::string Build(const std::string& scenariosText) {
     return out;
 }
 
-std::string Lf(const std::string& s) {
-    std::string out;
-    for (char c : s) if (c != '\r') out += c;
-    return out;
-}
-
 } // namespace dump
 
 int main(int argc, char** argv) {
     using namespace dump;
-    const bool check = argc == 4 && std::string(argv[1]) == "--check";
-    if (!(check || argc == 3)) Die("usage: launcher_mcp_dump [--check] <scenarios.json> <vectors.json>");
-    const char* scenarios = argv[check ? 2 : 1];
-    const char* target = argv[check ? 3 : 2];
+    if (argc != 3) Die("usage: launcher_mcp_dump <scenarios.json> <vectors.json>");
+    const char* scenarios = argv[1];
+    const char* target = argv[2];
     sco_mcp_test_main();   // the C++ checks, recording their redaction calls
     const std::string built = Build(ReadFile(scenarios));
-    if (check) {
-        if (Lf(ReadFile(target)) != built) {
-            std::cerr << "launcher_mcp_dump: " << target << " differs from what the C++ code gives now; run the dump to rewrite it\n";
-            return 1;
-        }
-        std::cout << "launcher mcp vectors: " << target << " matches the C++ code\n";
-        return 0;
-    }
     std::ofstream out(target, std::ios::binary);
     out << built;
+    out.close();
     if (!out) Die(std::string("cannot write ") + target);
     std::cout << "launcher mcp vectors: wrote " << target << " (" << built.size() << " bytes)\n";
     return 0;

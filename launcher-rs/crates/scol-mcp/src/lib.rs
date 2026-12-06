@@ -4,8 +4,8 @@
 //! This is the port of `launcher/mcp_server.h`: JSON-RPC 2.0 over stdio, one message per line, four tools
 //! (`get_status`, `list_plugins`, `read_log`, `get_settings`) and no command, console, start/stop or settings
 //! write. Tool names, titles, descriptions, schemas, limits, error codes and redaction results are those of
-//! the C++ server. The shared vectors in `launcher-rs/tests/mcp-vectors`, written by running the C++ code,
-//! are replayed by `tests/vectors.rs` and must match byte for byte.
+//! the C++ server. `tests/vectors.rs` replays the C++ output generated from `launcher-rs/tests/mcp-vectors`
+//! and must match it byte for byte.
 //!
 //! The protocol code is portable and never opens a file: a [`Platform`] supplies the status fields, plugin
 //! folders, log tails and ini text. On Windows, [`host::HostPlatform`] reads the real install (status through
