@@ -6,7 +6,7 @@ Create the combined development kit from the selected Core checkout, then pass i
 
 ```sh
 assets=/absolute/new/path/sdk-development
-tools/ci-dev-sdk-preflight.sh external/sco-core "$assets"
+bash tools/ci-dev-sdk-preflight.sh external/sco-core "$assets"
 version=$(cat "$assets/sdk-version.txt")
 python3 tools/check_sdk_tutorial.py --archive "$assets/first/sco-sdk-$version.zip" \
   --sums "$assets/first/SHA256SUMS" --work /absolute/new/path/tutorial-dev \

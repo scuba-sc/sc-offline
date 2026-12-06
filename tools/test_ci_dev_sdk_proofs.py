@@ -31,7 +31,7 @@ class DevelopmentSDKProofs(unittest.TestCase):
         git = ['git', '-C', str(self.core)]
         subprocess.run(git + ['init', '--quiet', '--object-format=sha1'], check=True)
         subprocess.run(git + ['add', 'sdk/DEVELOPMENT_VERSION'], check=True)
-        subprocess.run(git + ['-c', 'user.name=Synthetic SDK fixture', '-c', 'user.email=fixture@example.invalid',
+        subprocess.run(git + ['-c', 'user.name=Synthetic SDK fixture', '-c', 'user.email=fixture',
                               '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'fixture'], check=True)
         self.commit = subprocess.check_output(git + ['rev-parse', 'HEAD'], text=True).strip()
 

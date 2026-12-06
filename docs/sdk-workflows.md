@@ -21,7 +21,7 @@ Use the Core source selected by the `external/sco-core` gitlink unless you delib
 From the sc-offline root with the pinned submodules initialized, use Git Bash (including on Windows) or a POSIX shell. Set `ASSETS` and `PROOF_WORK` to two new absolute directories outside both source trees:
 
 ```sh
-tools/ci-dev-sdk-preflight.sh "$PWD/external/sco-core" "$ASSETS"
+bash tools/ci-dev-sdk-preflight.sh "$PWD/external/sco-core" "$ASSETS"
 python tools/ci-dev-sdk-proofs.py "$ASSETS" "$PROOF_WORK" --core "$PWD/external/sco-core" --feature inspector
 ```
 

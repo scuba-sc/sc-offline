@@ -20,7 +20,7 @@ def put(root, name, text):
 
 def commit(root, subject):
     git(root, "add", ".")
-    git(root, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+    git(root, "-c", "user.name=Fixture", "-c", "user.email=fixture",
         "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", subject)
     return git(root, "rev-parse", "HEAD")
 

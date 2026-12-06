@@ -51,12 +51,11 @@ jobs:
           tools/test_menu_widgets_release.sh external/sco-core
 
       - name: Generate and verify the selected development SDK
-        run: tools/ci-dev-sdk-preflight.sh external/sco-core "$RUNNER_TEMP/sdk-development"
+        run: bash tools/ci-dev-sdk-preflight.sh external/sco-core "$RUNNER_TEMP/sdk-development"
       - name: Verify isolated workflow build boundaries
         run: |
           sdk="$RUNNER_TEMP/sdk-development"
           python3 tools/test_workflow_boundary.py --sdk-include "$sdk/extracted/sco-sdk-$(cat "$sdk/sdk-version.txt")/include"
-
 
       - name: Test gear consumer with source-built development SDK
         run: |
