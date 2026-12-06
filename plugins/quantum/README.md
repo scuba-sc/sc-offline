@@ -67,15 +67,15 @@ Not run in game. Nothing on this page has run in game, including `quantum.travel
 
 ## Developer notes
 
-Build against the extracted SDK 2.4.1 `include/` directory, which must hold `sc_quantum.h`, `sc_game_spatial.h`, `sc_relocation.h`, `sc_gamerules.h`, `sco_widgets.h` and `sco_content.h`.
+Use the extracted `legacy` kit built from the selected Core ([SDK workflows](../../docs/sdk-workflows.md)). Its `include/` must hold `sc_quantum.h`, `sc_game_spatial.h`, `sc_relocation.h`, `sc_gamerules.h`, `sco_widgets.h` and `sco_content.h`.
 
 ```sh
-cmake -S plugins/quantum -B build-quantum -DSCO_SDK_INCLUDE_DIR=<sdk>/include -DSCO_QUANTUM_TEST=ON -DCMAKE_BUILD_TYPE=Debug
+cmake -S plugins/quantum -B build-quantum -DSCO_SDK_INCLUDE_DIR=<kit>/include -DSCO_QUANTUM_TEST=ON -DCMAKE_BUILD_TYPE=Debug
 cmake --build build-quantum
 ctest --test-dir build-quantum -R "^quantum-" --output-on-failure
 cmake --install build-quantum --prefix <stage> --component quantum
 ```
 
-The tests (`quantum-workflow`, `quantum-content`, `quantum-gamerules` and, with Python, `quantum-concurrency`) load the real module against stand-in services. `python tools/check_quantum_sdk.py --archive <sdk zip> --sums <SHA256SUMS> --work <new folder outside the checkout>` runs them from a verified SDK archive. Add `--candidate` and the digest options for an unpublished SDK (see [docs/sdk-candidate.md](../../docs/sdk-candidate.md)). `tools/test_quantum_core_integration.sh <core-source> <core-build> <quantum-module>` connects the module to Core's quantum service with a stand-in backend.
+The tests (`quantum-workflow`, `quantum-content`, `quantum-gamerules` and, with Python, `quantum-concurrency`) load the real module against stand-in services. After the SDK preflight, run `python tools/ci-dev-sdk-proofs.py <assets> <new-work> --feature quantum` for the isolated proof. `tools/test_quantum_core_integration.sh <core-source> <core-build> <quantum-module>` separately connects the module to Core's quantum service with a stand-in backend.
 
 The module shares its travel code with the teleport plugin (`plugins/spatial/`). The old host quantum hooks are retained inactive and there is no fallback when plugins are off. Services are reopened on every operation and every callback extent is checked. Callbacks from an older panel or an earlier load are ignored. Unload removes the hotkey and asks Core to end this plugin's hold; Core's owner release stays authoritative.

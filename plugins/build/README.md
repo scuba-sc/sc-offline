@@ -54,15 +54,15 @@ Run in game (maintainer, build 4.10.200.58746): an Outposts item was placed. Not
 
 ## Developer notes
 
-Build against the extracted SDK 2.4.1 `include/` directory, which must hold `sc_prefabs.h`, `sc_owned.h`, `sc_world_control.h`, `sco_content.h` and `sco_widgets.h`.
+Use the extracted `legacy` kit built from the selected Core ([SDK workflows](../../docs/sdk-workflows.md)). Its `include/` must hold `sc_prefabs.h`, `sc_owned.h`, `sc_world_control.h`, `sco_content.h` and `sco_widgets.h`.
 
 ```sh
-cmake -S plugins/build -B build-build -DSCO_SDK_INCLUDE_DIR=<sdk>/include -DSCO_BUILD_TEST=ON
-cmake --build build-build --config Release --target sc-offline-build
+cmake -S plugins/build -B build-build -DSCO_SDK_INCLUDE_DIR=<kit>/include -DSCO_BUILD_TEST=ON
+cmake --build build-build --config Release --target sc-offline-build build-picker-test build-reset-test
 ctest --test-dir build-build -C Release --output-on-failure
 cmake --install build-build --config Release --prefix <stage> --component build
 ```
 
-The tests are `build-picker` and `build-reset`. `python tools/check_build_sdk.py --archive <sdk zip> --sums <SHA256SUMS> --work <new folder outside the checkout>` runs them from a verified SDK archive, loads the real module with stand-in services and checks the install folder and compiler dependencies. Add `--candidate` and the digest options for an unpublished SDK (see [docs/sdk-candidate.md](../../docs/sdk-candidate.md)). `tools/test_build_core_integration.sh <core-source> <core-build> <build-module>` connects the module to Core's world-control and ownership code with stand-in providers.
+The tests are `build-picker` and `build-reset`. After the SDK preflight, `python tools/ci-dev-sdk-proofs.py <assets> <new-work> --feature build` loads the real module with stand-in services and checks the install folder and compiler dependencies. `tools/test_build_core_integration.sh <core-source> <core-build> <build-module>` separately connects the module to Core's world-control and ownership code with stand-in providers.
 
 Callbacks reopen each service and check the full table extent and null members before use. Only a successful panel publication installs its row mapping, so a callback from an older panel or an earlier load cannot place anything.

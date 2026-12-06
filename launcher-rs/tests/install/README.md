@@ -5,8 +5,10 @@
 example program of `scol-install`) on identical synthetic worlds and compares, after every command:
 exit code, text, the whole file tree (content hashes) and `data\launcher.log`.
 
+Initialize `external/sco-core` before building either probe. If testing a Core override, use the same `SCO_CORE_DIR` in the environment for CMake and Cargo.
+
 ```
-cmake -S <sc-offline tree> -B <build dir> -DSCO_HOST_SOURCE_DIR=<sco-core tree>
+cmake -S <sc-offline tree> -B <build dir>
 cmake --build <build dir> --config Release --target sc-offline
 cd launcher-rs && cargo build -p scol-install --example install_probe
 python tests/install/compare.py --cpp <build dir>/bin/Release/sc-offline.exe [--rust <install_probe.exe>] [--slow]

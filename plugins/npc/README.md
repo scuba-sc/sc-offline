@@ -41,14 +41,14 @@ Run in game (maintainer, build 4.10.200.58746): spawning a character worked. Not
 
 ## Developer notes
 
-Build against the extracted SDK 2.4.1 `include/` directory, which must hold `sco_widgets.h` and `sco_content.h`. The plugin is a worked example in [docs/sdk-workflows.md](../../docs/sdk-workflows.md).
+Use the extracted `legacy` kit built from the selected Core. Its `include/` must hold `sco_widgets.h` and `sco_content.h`. The plugin is a worked example in [SDK workflows](../../docs/sdk-workflows.md).
 
 ```sh
-cmake -S plugins -B build-plugins -DSCO_SDK_INCLUDE_DIR=<sdk>/include -DSCO_WORKFLOW_TESTS=ON
-cmake --build build-plugins --config Release --target sc-offline-npc
-ctest --test-dir build-plugins -C Release -R npc --output-on-failure
+cmake -S plugins -B build-plugins -DSCO_SDK_INCLUDE_DIR=<kit>/include -DSCO_WORKFLOW_TESTS=ON
+cmake --build build-plugins --config Release --target sc-offline-npc npc-module-test
+ctest --test-dir build-plugins -C Release -R '^npc-module-workflow$' --output-on-failure
 ```
 
-The test is `npc-module-workflow`. `python tools/check_npc_sdk.py --archive <sdk zip> --sums <SHA256SUMS> --work <new folder outside the checkout>` runs it from a verified SDK archive and invokes `npc.observe` with no services. Add `--candidate` and the digest options for an unpublished SDK (see [docs/sdk-candidate.md](../../docs/sdk-candidate.md)). The picker fixture is described in [docs/pickers.md](../../docs/pickers.md).
+After the SDK preflight, `python tools/ci-dev-sdk-proofs.py <assets> <new-work> --feature npc` runs `npc-module-workflow` and invokes `npc.observe` with no services. The picker fixture is described in [Pickers](../../docs/pickers.md).
 
 Files: `npc.cpp` and `npc.h` hold the commands, `picker.inc` the page, `external.cpp` the three native exports, `plugin.ini` the manifest (`id = npc`, version 1.1.0, plugin ABI 1.1). Services are reopened on every command. Use `sco.reload npc` to reload in a running host, never overwrite a loaded DLL, and restart after a native fault.

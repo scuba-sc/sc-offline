@@ -34,13 +34,13 @@ Not run in game. See [docs/status.md](../../docs/status.md).
 
 ## Developer notes
 
-Build against the extracted SDK 2.4.1 `include/` directory.
+Use the extracted `legacy` kit built from the selected Core ([SDK workflows](../../docs/sdk-workflows.md)).
 
 ```sh
-cmake -S plugins/discord -B build-discord -DSCO_SDK_INCLUDE_DIR=<sdk>/include -DSCO_WORKFLOW_TESTS=ON
-cmake --build build-discord --config Release --target sc-offline-discord
+cmake -S plugins/discord -B build-discord -DSCO_SDK_INCLUDE_DIR=<kit>/include -DSCO_WORKFLOW_TESTS=ON
+cmake --build build-discord --config Release --target sc-offline-discord discord-module-test
 ctest --test-dir build-discord -C Release --output-on-failure
 cmake --install build-discord --config Release --prefix <stage> --component discord
 ```
 
-The install copies `plugin.ini`, the module and the `disabled` file. The test is `discord-module-workflow`. `python tools/check_discord_sdk.py --archive <sdk zip> --sums <SHA256SUMS> --work <new folder outside the checkout>` runs it from a verified SDK archive and runs the SDK's `sco-plugin-check --invoke discord.status` with no services. Add `--candidate` and the digest options for an unpublished SDK (see [docs/sdk-candidate.md](../../docs/sdk-candidate.md)). The checker loads the folder even though it is disabled, so it does not show that the host honours the marker.
+The install copies `plugin.ini`, the module and the `disabled` file. After the SDK preflight, `python tools/ci-dev-sdk-proofs.py <assets> <new-work> --feature discord` runs `discord-module-workflow` and the kit's `sco-plugin-check --invoke discord.status` with no services. The checker loads the folder even though it is disabled, so it does not show that the host honours the marker.

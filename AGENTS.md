@@ -38,7 +38,7 @@ other repositories. Cite the relevant section or contract path in reviews. Read
 - **Keep consumer dependencies public.** Run the [SDK header gate](tools/sdk-headers.py)
   when changing `plugins/` or `src/builtins/`. Its [allow-list](tools/sdk-headers-allow.txt)
   records legacy exceptions and must not grow to accommodate a new feature. External
-  plugin proofs use the verified public SDK archive, not private host headers. Run the
+  plugin proofs use the extracted public development kit from the selected Core, not private host headers. Run the
   [scan gate](tools/no-scans.sh) for host changes; it has no allow-list.
 - **Reuse the existing hook owner.** Before adding a host detour, inspect the pinned
   game-pack provider and its public events. Subscribe to an existing event when it covers
@@ -54,10 +54,10 @@ other repositories. Cite the relevant section or contract path in reviews. Read
   and game acceptance distinct. Say **"Not run in game."** when applicable, and link [docs/status.md](docs/status.md). Keep embedded-host
   source and external-plugin archive identities separate; see [SDK coordinates](docs/sdk-candidate.md).
 - **Keep changes reviewable and release authority explicit.** Keep one concern per PR.
-  Review SDK pin changes separately from feature behavior and name the exact commit or tag
+  Review Core gitlink changes separately from feature behavior and name the exact source commit
   and what changed. Maintainers control tagging and publication under the
-  [release policy](docs/build.md#release-policy); passing checks or published candidate
-  assets do not establish final SDK release status or gameplay acceptance.
+  [release policy](docs/build.md#release-policy); passing checks do not establish published
+  asset identity or gameplay acceptance.
 - **Protect public payloads and other work.** Remove secrets, account details, personal
   paths and private links from public diffs/logs while preserving required attribution and
   licence notices. Use the public author identity authorized for the contribution. Follow

@@ -4,7 +4,7 @@ Synthetic, non-native tests of the host-source target. They do not change produc
 
 ```sh
 cmake -S tools/offline-host -B /tmp/offline-host-build \
-  -DSCO_HOST_SOURCE_DIR="$PWD/external/sco-core" -DBUILD_TESTING=ON
+  -DSCO_CORE_DIR="$PWD/external/sco-core" -DBUILD_TESTING=ON
 cmake --build /tmp/offline-host-build
 ctest --test-dir /tmp/offline-host-build --output-on-failure
 ```
@@ -28,13 +28,13 @@ The root is installed before exposure and is not destroyed on terminal host path
 
 For older source packages without `HostCapsule`, Linux has a fallback test, `options_copy_fault_test`. It replaces the allocation operators with malloc and free versions and arms a one-shot thread-local allocation failure during the old Options copy. It is not registered for the older stable pin. Stable 2.4.0 runs `host_report_options-copy` instead, which injects a failure during the real partial capsule and Options copy and checks that the owning backing stays retained. That is synthetic Linux evidence, not Windows allocator evidence or a native reader barrier.
 
-## Published host report qualification
+## Historical published host report qualification
 
 The published SDK 2.4.0 source is Core `6106fa3639cbcc28f78a1ded8de2707de019f4d3` (tag [`sdk-v2.4.0`](https://github.com/scuba-sc/sco-core/releases/tag/sdk-v2.4.0)). The host-source archive SHA-256 is `a0aaaba07e3d4eb0d8c264912cd6f2ab23f0d237a99fa07816005790a76efc4c`, and the core-source archive SHA-256 is `df756719da0de54ead18973258d3bc35640e26d44088b3b6ffcf8672ebb1ee51`.
 
-The pull-request check and the manual `qualify_stable_sdk` dispatch download the release assets, check the listed files against `SHA256SUMS`, check package hashes and sizes against `release.json`, check that the release tag peels to the product source pin, and run this fixture against the exact source checkout and against the extracted host-source archive, on Linux and Windows. They do not change the product pin.
+Earlier pull-request and manual `qualify_stable_sdk` jobs used published release metadata to match the SDK archives to the Core source and configure this fixture against the source checkout and the extracted host-source archive. That qualification is historical. The fixture now takes Core source from the pinned checkout by default, or an explicit `SCO_CORE_DIR`.
 
-When `SCO_HOST_SOURCE_DIR` provides the `HostCapsule` contract and the private source testing header, CMake also builds `host_report_test` against it. That is a separate, test-instrumented copy of Core's host code, as in Core's own report test. The production `sco_game_host` target is not modified. The current stable source has this contract, and the legacy refusal tests stay next to the detailed report tests.
+When the selected Core source provides the `HostCapsule` contract and the private source testing header, CMake also builds `host_report_test` against it. That is a separate, test-instrumented copy of Core's host code, as in Core's own report test. The production `sco_game_host` target is not modified. The legacy refusal tests stay next to the detailed report tests.
 
 Each report scenario runs in a fresh process. A real backing object owns the synthetic image bytes, the shutdown owner and a resolver backing object that holds the data for the synthetic output copy. The inspector, Core's resolver code and the test code are linked into the executable, so no external resolver state is exercised. The test builds a real immutable `HostCapsule` before entry and checks its descriptor and host-version copies. It clears all caller references and checks weak references and destructor counters. A fresh unsupported configuration is `NeverExposed` with session zero and can be destroyed. After adoption, Core keeps the capsule and its backing, with a nonzero session ID.
 

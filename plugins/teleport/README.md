@@ -54,15 +54,15 @@ Run in game (maintainer, build 4.10.200.58746): F7 then F8 really moved the play
 
 ## Developer notes
 
-Build against the extracted SDK 2.4.1 `include/` directory, which must hold `sc_relocation.h` and `sc_game_spatial.h`.
+Use the extracted `legacy` kit built from the selected Core ([SDK workflows](../../docs/sdk-workflows.md)). Its `include/` must hold `sc_relocation.h` and `sc_game_spatial.h`.
 
 ```sh
-cmake -S plugins/teleport -B build-teleport -DSCO_SDK_INCLUDE_DIR=<sdk>/include -DSCO_TRAVEL_TEST=ON
+cmake -S plugins/teleport -B build-teleport -DSCO_SDK_INCLUDE_DIR=<kit>/include -DSCO_TRAVEL_TEST=ON
 cmake --build build-teleport --config Release
 ctest --test-dir build-teleport -C Release --output-on-failure
 cmake --install build-teleport --config Release --prefix <stage> --component teleport
 ```
 
-The test is `travel-model`. `python tools/check_teleport_sdk.py --archive <sdk zip> --sums <SHA256SUMS> --work <new folder outside the checkout>` runs it from a verified SDK archive, traces compiler dependencies and runs the SDK's `sco-plugin-check` with no game services. Add `--candidate` and the digest options for an unpublished SDK (see [docs/sdk-candidate.md](../../docs/sdk-candidate.md)).
+After the SDK preflight, `python tools/ci-dev-sdk-proofs.py <assets> <new-work> --feature teleport` runs `travel-model`, traces compiler dependencies and runs the kit's `sco-plugin-check` with no game services.
 
 The module shares its travel code with the quantum plugin (`plugins/spatial/`). Calls run on the game thread, and metadata copied from the game is never reused across commands or ticks. Unload removes the page, the keys and the tick subscription, and `game.relocation` cancels and forgets this plugin's requests.

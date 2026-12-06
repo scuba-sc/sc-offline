@@ -6,21 +6,24 @@ Nothing on this page has been run in game; see [status.md](status.md).
 
 ## Build, check and install
 
-1. Get a checksum-verified SDK archive that contains `sc_missions.h`. The published SDK 2.4.1 release candidate 1 archive (`sco-sdk-2.4.1.zip`, tag `sdk-v2.4.1-rc.1`) does. See [SDK coordinates](sdk-candidate.md).
-2. Run the check:
+1. Build and extract the `legacy` kit from the selected Core as described in [SDK workflows](sdk-workflows.md). It must include `sc_missions.h` and `sc_economy.h`.
+2. For the isolated read slice, run the preflight and `python tools/ci-dev-sdk-proofs.py <assets> <new-work> --feature contracts`. The proof checks kit identity and inventory, builds and loads the module, checks its public dependencies, stages its two-file folder, and runs the kit checker with services absent.
+
+   For another slice, use the same preflight output with `tools/contracts_sdk_check.py`:
 
    ```sh
-   python3 tools/contracts_sdk_check.py --archive <local-or-published.zip> \
-     --sums <adjacent-SHA256SUMS> --work <new-folder-outside-the-checkout> \
-     --slice <read|accept|progress|script|economy|metadata>
+   version=$(cat "$ASSETS/sdk-version.txt")
+   python tools/contracts_sdk_check.py --archive "$ASSETS/first/sco-sdk-$version.zip" \
+     --sums "$ASSETS/first/SHA256SUMS" --work "$PROOF_WORK" \
+     --sdk-version "$version" --sdk-sha256 "$(cat "$ASSETS/sdk-sha256.txt")" \
+     --sdk-source "$(cat "$ASSETS/core-source.sha")" --sdk-profile legacy \
+     --slice accept
    ```
 
-   It verifies hashes, extracts into an isolated folder, builds and loads the module, checks its exact public dependencies, installs its two-file folder, and runs the SDK checker with the services absent. On POSIX, `--boundary` adds negative controls for private and transitive headers and unresolved symbols. `--sanitizers` adds a development-only physical-pointer arm.
+   Replace `accept` with `progress`, `script`, `economy`, `metadata` or `read` as needed. On POSIX, `--boundary` adds negative controls for private and transitive headers and unresolved symbols; `--sanitizers` adds a development-only physical-pointer arm.
+3. For an ordinary build, configure `plugins/contracts` with `-DSCO_SDK_INCLUDE_DIR=<kit>/include` and `-DSCO_WORKFLOW_TESTS=ON`, build the module and test targets, and run the applicable slice. Install the `contracts` component into a separate staging folder. The host registers no `contracts` built-in.
 
-   Or configure `plugins/contracts` with `SCO_SDK_INCLUDE_DIR=<extracted>/include` and `SCO_WORKFLOW_TESTS=ON`, build `contracts-module-test`, and run one slice.
-3. Install the `contracts` component into a separate staging folder. The host registers no `contracts` built-in, so this folder is the only provider.
-
-The read-slice check passed against the published 2.4.1 release candidate 1 archive on Linux with synthetic providers. It builds and loads the module, checks its public dependencies, stages it and confirms the refusal when no provider is present. It does not cover the other slices, Windows or gameplay.
+Earlier evidence: the read slice passed against the published 2.4.1 release candidate 1 kit on Linux with synthetic providers. That result does not cover the other slices, Windows, gameplay or a different kit.
 
 ## Commands
 
@@ -84,7 +87,7 @@ Pending: a production adapter; full mobiGlas, UI and mission-kind parity; the 15
 
 ## Preflight against Core
 
-To check against a real Core without a game, build the contracts module against an extracted, verified SDK, and build the matching Core source's `sco_offline_missions`, `sco_host`, `sco_runtime` and `sco_core` libraries. On POSIX, run:
+To check against a real Core without a game, build the contracts module against the extracted public kit and build the same Core checkout's `sco_offline_missions`, `sco_host`, `sco_runtime` and `sco_core` libraries. On POSIX, run:
 
 ```sh
 tools/test_contracts_core_integration.sh <core-source> <core-build> <contracts-module>

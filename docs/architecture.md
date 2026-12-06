@@ -2,7 +2,7 @@
 
 sc-offline is two things on top of [sco-core](https://github.com/scuba-sc/sco-core): the host that loads sco-core's kernel into Star Citizen, and the reference consumer of what sco-core publishes.
 
-sc-offline 0.8.0 targets sco-core SDK 2.4.1 (not yet published): plugin ABI 1.1, Star Citizen game pack 0.8.1. The host builds from the exact commit in `external/sco-core`. Plugin proofs use a verified SDK archive; see [SDK coordinates](sdk-candidate.md). Neither a passing check nor a Windows build shows gameplay; see [status.md](status.md). Build steps are in [build.md](build.md).
+The host builds from full Core source at the `external/sco-core` gitlink by default. Standalone plugins consume the extracted public development kit built from the selected source; see [SDK coordinates](sdk-candidate.md) and [Build](build.md). Neither a passing check nor a Windows build shows gameplay; see [status.md](status.md).
 
 ## Who owns what
 

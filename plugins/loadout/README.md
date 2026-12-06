@@ -95,18 +95,18 @@ Run in game (maintainer, build 4.10.200.58746): equipping gear on the Gear page 
 
 ## Developer notes
 
-Build against the extracted SDK `include/` directory, which must hold `sc_loadout.h`, `sc_cvars.h`, `sco_content.h` and `sco_widgets.h`. The 0.8.0 line uses SDK 2.4.1.
+Use the extracted `legacy` kit built from the selected Core ([SDK workflows](../../docs/sdk-workflows.md)). Its `include/` must hold `sc_loadout.h`, `sc_cvars.h`, `sco_content.h` and `sco_widgets.h`.
 
 ```sh
-cmake -S plugins/loadout -B build-loadout -DSCO_SDK_INCLUDE_DIR=<sdk>/include -DSCO_WORKFLOW_TESTS=ON
-cmake --build build-loadout --config Release --target sc-offline-loadout
+cmake -S plugins/loadout -B build-loadout -DSCO_SDK_INCLUDE_DIR=<kit>/include -DSCO_WORKFLOW_TESTS=ON
+cmake --build build-loadout --config Release
 ctest --test-dir build-loadout -C Release --output-on-failure
 cmake --install build-loadout --config Release --prefix <stage> --component loadout
 ```
 
 `-DSCO_LOADOUT_BASE_LIST_DIR=<data folder>` also stages `items.txt` and `outfits.txt` unchanged as a `loadout_lists` data pack (Python 3 required). It refuses to overwrite a different existing file. `-DSCO_LOADOUT_STAGE_BUILDABLES=ON` adds `buildables.txt` to that pack; use it only when no other enabled pack supplies that list. The aggregate `plugins/` build compiles this plugin only with `SCO_LOADOUT_FEATURE=ON`.
 
-The tests are `loadout-widget-workflow`, `loadout-public-route`, `loadout-curated-catalogue`, `loadout-weapon-picker`, `loadout-outfit-recipe` and `loadout-outfit-import`. They run the real module against stand-in services. `python tools/check_loadout_sdk.py --archive <sdk zip> --sums <SHA256SUMS> --work <new folder outside the checkout>` runs them from a verified SDK archive; add `--candidate` and the digest options for an unpublished SDK (see [docs/sdk-candidate.md](../../docs/sdk-candidate.md)). Its raw result includes two `NOT_FOUND` observations from the SDK's generic checker for `loadout.progress` and `loadout.cancel` with no request. The helper accepts exactly those two.
+The tests are `loadout-widget-workflow`, `loadout-public-route`, `loadout-curated-catalogue`, `loadout-weapon-picker`, `loadout-outfit-recipe` and `loadout-outfit-import`. They run the real module against stand-in services. After the SDK preflight, `python tools/ci-dev-sdk-proofs.py <assets> <new-work> --feature loadout` runs the isolated module and list-pack staging proofs. The kit's generic checker returns `NOT_FOUND` for `loadout.progress` and `loadout.cancel` with no request; the helper accepts exactly those two.
 
 To stage a release-style folder with this plugin, run `python -B tools/stage_loadout_candidate.py --artifact-root <absolute artifact root> --staging-parent <absolute existing folder outside any game install>`. It creates a new `sco-loadout-candidate-*` folder, refuses to replace files and refuses a dirty checkout. Add `--lists-source <folder>` to include caller-supplied `items.txt` and `outfits.txt`.
 

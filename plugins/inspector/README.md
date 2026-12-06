@@ -42,15 +42,15 @@ Not run in game. See [docs/status.md](../../docs/status.md).
 
 ## Developer notes
 
-The plugin is the worked example in [docs/sdk-workflows.md](../../docs/sdk-workflows.md): obtain and verify the SDK, build and check in isolation, then install. Files: `inspector.cpp` and `inspector.h` hold the reads and commands, `external.cpp` the three native exports, `plugin.ini` the manifest (`id = inspector`, version 1.0.0, plugin ABI 1.1).
+The plugin is the worked example in [SDK workflows](../../docs/sdk-workflows.md): build and extract the `legacy` kit from the selected Core, build and check in isolation, then install. Files: `inspector.cpp` and `inspector.h` hold the reads and commands, `external.cpp` the three native exports, `plugin.ini` the manifest (`id = inspector`, version 1.0.0, plugin ABI 1.1).
 
 ```sh
-cmake -S plugins -B build-plugins -DSCO_SDK_INCLUDE_DIR=<sdk>/include -DSCO_WORKFLOW_TESTS=ON
-cmake --build build-plugins --config Release --target sc-offline-inspector
-ctest --test-dir build-plugins -C Release -R inspector --output-on-failure
+cmake -S plugins -B build-plugins -DSCO_SDK_INCLUDE_DIR=<kit>/include -DSCO_WORKFLOW_TESTS=ON
+cmake --build build-plugins --config Release --target sc-offline-inspector inspector-module-test
+ctest --test-dir build-plugins -C Release -R '^inspector-module-workflow$' --output-on-failure
 ```
 
-The test is `inspector-module-workflow`. `python tools/check_inspector_sdk.py --archive <sdk zip> --sums <SHA256SUMS> --work <new folder outside the checkout>` runs it from a verified SDK archive and invokes `inspector.read` with no services. Add `--candidate` and the digest options for an unpublished SDK (see [docs/sdk-candidate.md](../../docs/sdk-candidate.md)). Setting `-DSCO_SCUBA_HOSTD=<scuba-hostd>` adds `inspector_hostd_e2e`, which needs Node.js 22 or newer. `python tools/check_inspector_locale.py` checks the Russian labels.
+After the SDK preflight, `python tools/ci-dev-sdk-proofs.py <assets> <new-work> --feature inspector` runs `inspector-module-workflow` and invokes `inspector.read` with no services. Setting `-DSCO_SCUBA_HOSTD=<scuba-hostd>` adds `inspector_hostd_e2e`, which needs Node.js 22 or newer. `python tools/check_inspector_locale.py` checks the Russian labels.
 
 Use `sco.reload inspector` to reload the command consumer in a running host. Do not overwrite a loaded DLL: close the game or unload the module first. A native fault needs a restart.
 
