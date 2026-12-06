@@ -14,7 +14,7 @@ The copy goes to `owned-source/plugins/{tutorial_npc,tutorial_inspector}/`: edit
 
 ## Checking the earlier snapshot
 
-`check_rc2_mcp.py` is pinned to the 2026-10-28 SDK snapshot (source `844e136...`). Run it only to reproduce the [dated receipt](rc2-validation.md). Do not run it against the 2.4.0 archive, whose source is `6106fa...`. No MCP transcript against 2.4.0 is recorded here. Use the upstream tutorial for current discovery steps.
+`check_rc2_mcp.py` reproduces the check against the 2026-10-28 SDK snapshot (source `844e136...`). The validation receipt moved to private evidence storage. Do not run the script against the 2.4.0 archive, whose source is `6106fa...`. No MCP transcript against 2.4.0 is recorded here. Use the upstream tutorial for current discovery steps.
 
 ```sh
 python3 examples/sdk-mcp/check_rc2_mcp.py --sdk /absolute/path/rc2/extracted/sco-sdk-2.4.0   --transcript /absolute/new/path/rc2-mcp-transcript.jsonl   --scaffold /absolute/new/path/rc2_probe
@@ -22,4 +22,4 @@ python3 examples/sdk-mcp/check_rc2_mcp.py --sdk /absolute/path/rc2/extracted/sco
 
 The transcript holds full requests and replies, including generated code. The scaffold folder is created and filled but not built. Read its files before you use the kit's CMake check target. The check is not an archive authentication step or a live-host check.
 
-The receipt records real archive and synthetic results, including the Linux toolchain setup for the full tutorial proof. Windows and MSVC, game install, reload and cleanup, and runtime MCP were not verified, and none of it has been run in game ([status](../../docs/status.md)).
+The archived receipt covers checks on real archives and synthetic fixtures, including the Linux toolchain setup for the full tutorial proof. Windows and MSVC, game install, reload and cleanup, and runtime MCP were not verified, and none of it has been run in game ([status](../../docs/status.md)).

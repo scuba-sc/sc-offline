@@ -24,8 +24,7 @@ same layout as the CI package. The folder `<out>/sc-offline-<tag>/` holds:
                             game). The Rust launcher installs it as dinput8.dll only for `menu = rust`
     sc-offline.ini, sc-offline.sh, README.md, CHANGELOG.md, LICENSE, THIRD_PARTY_NOTICES.md,
     SECURITY.md, CONTRIBUTING.md
-    docs/, data/            tracked files (data/buildables.txt moves into the build_catalog pack; docs/handoff/
-                            holds maintainer notes and is left out)
+    docs/, data/            tracked files (data/buildables.txt moves into the build_catalog pack)
     data/plugins/<pack>/    data packs: build_catalog, picker_catalog, locations_catalog and loadout_lists (copies of base lists;
                             loadout_lists holds items, outfits and loadout_slots for the loadout plugin)
     data/plugins/<id>/      the plugin profile selected with --profile (tools/stage-release-plugins.py)
@@ -85,8 +84,6 @@ TOP_FILES = (
     ("SECURITY.md", "SECURITY.md"),
     ("CONTRIBUTING.md", "CONTRIBUTING.md"),
 )
-# Folders of tracked files that stay out of the package (maintainer notes).
-NOT_PACKAGED = ("docs/handoff/",)
 # Where a link to a file that is not in the package points: the repository at the release tag, or, for the two
 # submodules, the main branch of their own repository.
 REPO_URL = "https://github.com/scuba-sc/sc-offline"
@@ -141,8 +138,7 @@ def copy_with_parents(source: Path, rels: list[str], dest: Path) -> None:
 
 def stage_data(source: Path, pkg: Path) -> None:
     """docs/ and data/ as the player gets them, with the two list packs the release adds."""
-    docs = [f for f in tracked(source, "docs") if not f.startswith(NOT_PACKAGED)]
-    copy_with_parents(source, docs, pkg)
+    copy_with_parents(source, tracked(source, "docs"), pkg)
     copy_with_parents(source, tracked(source, "data", exclude=(LEGACY_BUILDABLES,)), pkg)
     # Ordinary public catalog pack; originals remain user-editable sources.
     picker = pkg / "data/plugins/picker_catalog/lists"

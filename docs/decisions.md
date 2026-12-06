@@ -55,7 +55,7 @@ The decisions for the Rust launcher plan are recorded in full in [Rust launcher 
 
 ## 2026-11-13: run on the process-retained composition
 
-sc-offline runs on the Core's opt-in process-retained host composition, with the bar "loads and works in game like the last shipped version". The product relies on retain-until-exit (no unload; stop is closure) instead of a proof that readers and workers drain. Install quiescence is attested only while the entry gate is held, plus the game thread's own service start. That is a known deviation to revisit after in-game evidence. A Core without the composition keeps the native-startup refusal. See [host composition](host-composition.md) and [the evidence record](handoff/2026-11-18-release-0.8.0-evidence.md#process-retained-startup).
+sc-offline runs on the Core's opt-in process-retained host composition, with the bar "loads and works in game like the last shipped version". The product relies on retain-until-exit (no unload; stop is closure) instead of a proof that readers and workers drain. Install quiescence is attested only while the entry gate is held, plus the game thread's own service start. That is a known deviation to revisit after in-game evidence. A Core without the composition keeps the native-startup refusal. See [host composition](host-composition.md). The dated evidence record moved to private evidence storage.
 
 ## 2026-10-12: SDK migration decisions
 

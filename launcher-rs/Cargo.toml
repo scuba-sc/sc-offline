@@ -3,8 +3,7 @@
 resolver = "2"
 # New crates under crates/ join the workspace without a root edit.
 members = ["crates/*"]
-# Spike folders are throwaway experiments and never part of the build.
-exclude = ["spikes", "spike", "target"]
+exclude = ["target"]
 
 [workspace.package]
 version = "0.8.0-rc.2"
