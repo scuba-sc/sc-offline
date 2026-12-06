@@ -6,6 +6,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from rust_dependency_notices import NOTICE_NAME
+
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / 'tools' / 'check_package_tree.py'
 # The twelve plugins of the first diagnostic package.
@@ -28,6 +30,7 @@ def make_tree(base, disabled=('creative', 'discord'), packs=None, plugins_in_tre
         write(base / name, RUST_MENU_HOST if name == 'dinput8-rust-menu.dll' else '')
     for name in ('README.md', 'CHANGELOG.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'SECURITY.md', 'CONTRIBUTING.md'):
         write(base / name, 'A page with no links.\n')
+    write(base / NOTICE_NAME, 'Rust licence texts.\n')
     plugins = base / 'data' / 'plugins'
     for plugin in plugins_in_tree:
         write(plugins / plugin / 'plugin.ini',
@@ -131,7 +134,14 @@ def main():
         expect(code == 0 and 'WARN: command creative.noclip is invoked by probe' in out,
                '--allow-command must downgrade to a warning', out)
 
-        # 7. Missing package files are reported.
+        # 7. Missing notices must fail even when both Rust binaries are present.
+        tree = make_tree(work / 'missing-notices', disabled=('discord',), packs=FULL_PACKS)
+        (tree / NOTICE_NAME).unlink()
+        code, out = run(tree)
+        expect(code == 1 and f'{NOTICE_NAME} is missing or empty' in out,
+               'release binaries must ship with their notices', out)
+
+        # Missing package binaries are reported too.
         tree = make_tree(work / 'missing', disabled=('discord',), packs=FULL_PACKS)
         (tree / 'dinput8.dll').unlink()
         (tree / 'dinput8-rust-menu.dll').unlink()

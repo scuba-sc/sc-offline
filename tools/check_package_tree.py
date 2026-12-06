@@ -35,8 +35,8 @@ Also reported: a .exe or .dll anywhere in the tree that contains a build-machine
 Users, /home/<name>/, .cargo registry, .rustup toolchains; ASCII and UTF-16LE; the count is printed, never
 the path), and a missing dinput8.dll / dinput8-rust-menu.dll / sc-offline.exe / sc-offline-classic.exe / sc_offline_menu.dll,
 the two game DLLs being the same bytes, dinput8.dll naming sc_offline_menu.dll (it has no Rust menu hook) or
-dinput8-rust-menu.dll not naming it (it should), an enabled native plugin without its entry
-file, an unreadable plugin.ini.
+dinput8-rust-menu.dll not naming it (it should), a missing or empty Rust notices file, an enabled
+native plugin without its entry file, an unreadable plugin.ini.
 
 How commands are found (patterns; comments are stripped first, string contents kept)
   Registered by plugin P: any whole string literal shaped `<word>.<word>[...]` whose first
@@ -404,6 +404,9 @@ def load_tree(tree, problems):
                  'sc_offline_menu.dll'):
         if not (tree / name).is_file():
             problems.error(f'package: {name} is missing from {tree.name}')
+    notices = tree / 'RUST_THIRD_PARTY_NOTICES.txt'
+    if not notices.is_file() or notices.is_symlink() or notices.stat().st_size == 0:
+        problems.error(f'package: {notices.name} is missing or empty')
     check_game_dlls(tree, problems)
     check_binary_paths(tree, problems)
     if not root.is_dir():

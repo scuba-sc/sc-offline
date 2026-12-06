@@ -33,6 +33,15 @@ and [`docs/legal/third-party-inventory.md`](https://github.com/scuba-sc/sco-core
 with each component's source and file hashes. Lua, SQLite and toml++ are not in this
 repository's own tree; they reach the release only through that submodule.
 
+## Rust launcher and menu dependencies
+
+`RUST_THIRD_PARTY_NOTICES.txt` ships beside `sc-offline.exe` and `sc_offline_menu.dll` in the
+release ZIP. It contains the locked Windows x64/MSVC release crates, their declared licence
+expressions and their licence and notice texts. It is generated with the build's default
+features; test dependencies, build-only tools and non-Windows crates are not listed.
+The two `dinput8` DLLs are native C++ builds. The optional `dinput8-rust-menu.dll` loads
+`sc_offline_menu.dll` at runtime; it does not link the Rust crates itself.
+
 ---
 
 ## Dear ImGui 1.92.8 WIP

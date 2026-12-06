@@ -5,6 +5,7 @@
     python tools/package_release.py --tag v0.8.0 --out dist \\
         --rust-exe <sc-offline.exe from tools/build_rust_release.py> --classic-exe <C++ sc-offline.exe> \\
         --menu-dll <sc_offline_menu.dll from tools/build_rust_release.py> --dinput8 <dinput8.dll> \\
+        --rust-notices <RUST_THIRD_PARTY_NOTICES.txt from tools/rust_dependency_notices.py> \\
         --dinput8-rust-menu <dinput8-rust-menu.dll> \\
         [--artifact-root <folder with built-external/, built-inspector/, ...>]
 
@@ -22,6 +23,7 @@ same layout as the CI package. The folder `<out>/sc-offline-<tag>/` holds:
                             the configuration run in game; classic menu)
     dinput8-rust-menu.dll   the same sources built with SCO_HOST_MENU_CLIENT=ON and the Rust menu hook (never run in
                             game). The Rust launcher installs it as dinput8.dll only for `menu = rust`
+    RUST_THIRD_PARTY_NOTICES.txt  licence texts for the Windows Rust launcher and menu
     sc-offline.ini, sc-offline.sh, README.md, CHANGELOG.md, LICENSE, THIRD_PARTY_NOTICES.md,
     SECURITY.md, CONTRIBUTING.md
     docs/, data/            tracked files (data/buildables.txt moves into the build_catalog pack; docs/handoff/
@@ -72,6 +74,8 @@ def _load(name: str, file: str):
 
 
 manifest_tool = _load("release_manifest", "release-manifest.py")
+notice_tool = _load("rust_dependency_notices", "rust_dependency_notices.py")
+NOTICE_NAME = notice_tool.NOTICE_NAME
 stage_tool = _load("stage_release_plugins", "stage-release-plugins.py")
 
 # Files copied to the top of the folder: (source relative to --source, name in the package).
@@ -307,6 +311,11 @@ def build(args: argparse.Namespace) -> tuple[Path, Path]:
     pkg.mkdir(parents=True)
     try:
         stage_binaries(args, pkg)
+        notices = Path(args.rust_notices)
+        if not notices.is_file() or notices.is_symlink():
+            raise PackageError(f"{NOTICE_NAME}: --rust-notices must name a regular file")
+        shutil.copyfile(notices, pkg / NOTICE_NAME)
+        notice_tool.verify_staged_notices(source / "launcher-rs", pkg)
         for src, name in TOP_FILES:
             shutil.copyfile(source / src, pkg / name)
         stage_data(source, pkg)
@@ -366,6 +375,7 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--rust-exe", required=True, help="the Rust sc-offline.exe (launcher-rs, release build)")
     ap.add_argument("--classic-exe", required=True, help="the C++ sc-offline.exe; shipped as sc-offline-classic.exe")
     ap.add_argument("--menu-dll", required=True, help="sc_offline_menu.dll (launcher-rs, release build)")
+    ap.add_argument("--rust-notices", required=True, help=f"{NOTICE_NAME}, generated for both Rust release binaries")
     ap.add_argument("--dinput8", required=True,
                     help="dinput8.dll of the mod, built with SCO_HOST_MENU_CLIENT=OFF (the default install)")
     ap.add_argument("--dinput8-rust-menu", required=True,
