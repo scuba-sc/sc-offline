@@ -6,6 +6,10 @@
 
 - **Blank launcher window.** On an RTX 5070 Ti with NVIDIA driver 621.40 the window stayed white: OpenGL started but never drew a frame. The launcher window and the Rust in-game menu now draw with wgpu (Direct3D 12, then Vulkan, then Windows' software renderer on a PC without a GPU driver) and fall back to OpenGL only when wgpu cannot start. `SC_OFFLINE_RENDERER=glow` or `wgpu` forces one renderer for a bug report ([troubleshooting](docs/launcher.md#troubleshooting)). The launcher exe grows by about 3 MB. The in-game menu is not run in game.
 
+### Changed
+
+- **The launcher takes its SDK version and plugin API from the pinned Core.** Both were written into the Rust code twice by hand (SDK 2.4.1, plugin API 1.1). `tools/game_builds.py` now also writes `launcher-rs/crates/scol-contract/src/core.json` from Core's `sdk/VERSION` and `sco_api.h`, and CI's existing `--check` fails while it is stale, so the Home page's SDK line and the plugin compatibility check follow a Core pin move with no code edit.
+
 ## 0.8.0-rc.2 (release candidate, 2026-11-22)
 
 The second development pre-release of 0.8.0 for testers, published as a GitHub pre-release and not offered by the stable update channel. It fixes what the first tester report on 0.8.0-rc.1 found in the launcher window and adds two things to the launcher. The game DLLs and the plugins are built from the same sources as 0.8.0-rc.1, and the SDK pin is unchanged (`sdk-v2.4.1-rc.1`, game pack 0.8.1, game build 4.10.200.58746). Everything in the 0.8.0-rc.1 list below still applies. Not run in game.

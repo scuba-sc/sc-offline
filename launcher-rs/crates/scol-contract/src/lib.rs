@@ -207,19 +207,8 @@ pub mod game_builds {
         Unknown,
     }
 
-    /// Every value of `"key": "..."` in the generated file, in order. The file is written by one
-    /// tool in one shape and holds no escaped quotes, so no JSON parser is needed at run time.
     fn values(key: &str) -> Vec<String> {
-        let needle = format!("\"{key}\": \"");
-        let mut out = Vec::new();
-        let mut rest = JSON;
-        while let Some(at) = rest.find(&needle) {
-            rest = &rest[at + needle.len()..];
-            let end = rest.find('"').unwrap_or(rest.len());
-            out.push(rest[..end].to_string());
-            rest = &rest[end..];
-        }
-        out
+        super::json_values(JSON, key)
     }
 
     /// The build this release's game pack is verified on, for example "4.10.200.58746".
@@ -290,6 +279,51 @@ pub mod game_builds {
             Fit::Unknown => String::new(),
         }
     }
+}
+
+/// What the pinned sco-core gives this launcher: the SDK version it reports and the plugin API its
+/// host loads. `tools/game_builds.py` writes `core.json` from Core's `sdk/VERSION` and
+/// `include/sco_api.h`, so moving the Core pin and running the tool moves both, and CI fails while
+/// the file is stale. `tests/pinned_core.rs` reads it with a real JSON parser too.
+pub mod pinned_core {
+    pub const JSON: &str = include_str!("core.json");
+
+    fn value(key: &str) -> String {
+        super::json_values(JSON, key)
+            .into_iter()
+            .next()
+            .unwrap_or_default()
+    }
+
+    /// The SDK version of the pinned Core, for example "2.4.1".
+    pub fn sdk() -> String {
+        value("sdk")
+    }
+
+    /// The plugin API of the pinned Core's host as (major, minor). A plugin loads when its major is
+    /// the same and its minor is not newer.
+    pub fn plugin_api() -> (u16, u16) {
+        let api = value("plugin_api");
+        let parsed = api
+            .split_once('.')
+            .and_then(|(major, minor)| Some((major.parse().ok()?, minor.parse().ok()?)));
+        parsed.expect("core.json: plugin_api is <major>.<minor>")
+    }
+}
+
+/// Every value of `"key": "..."` in a file one of the repository's generators wrote, in order.
+/// Those files hold no escaped quotes, so no JSON parser is needed at run time.
+fn json_values(json: &str, key: &str) -> Vec<String> {
+    let needle = format!("\"{key}\": \"");
+    let mut out = Vec::new();
+    let mut rest = json;
+    while let Some(at) = rest.find(&needle) {
+        rest = &rest[at + needle.len()..];
+        let end = rest.find('"').unwrap_or(rest.len());
+        out.push(rest[..end].to_string());
+        rest = &rest[end..];
+    }
+    out
 }
 
 /// Launcher process exit codes. Source: `launcher/launcher.cpp:156` to `158`.

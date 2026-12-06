@@ -16,8 +16,6 @@ use scol_plugin_manager::fetcher::{FileFetcher, INDEX_URL, SIG_URL};
 use scol_plugin_manager::install::{self, Opts, Source};
 use scol_plugin_manager::store;
 
-pub use crate::plugins::HOST_SDK;
-
 #[derive(Debug, Clone)]
 pub struct OfferRow {
     pub entry: Entry,
