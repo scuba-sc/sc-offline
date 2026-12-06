@@ -108,6 +108,14 @@ class PackageRelease(unittest.TestCase):
         put(self.bin / "dinput8-rust-menu.dll", b"MZ mod with the rust menu hook")
         self.profile = base / "profiles.json"
         self.profile.write_text(json.dumps(PROFILE), encoding="utf-8")
+        self.ledger = self.src / pr.provenance_tool.PROVENANCE
+        ledger = pr.provenance_tool.load(ROOT)
+        for path in ("data/plugins/alpha/alpha.dll", "data/plugins/beta/beta.dll"):
+            ledger["release_artifacts"]["staged"].append({
+                "path": path, "recipe": "Copy test module from the build fixture.",
+                "license": "GPL-3.0-only", "inputs": ["synthetic test build output"],
+            })
+        put(self.ledger, json.dumps(ledger))
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -278,6 +286,15 @@ class PackageRelease(unittest.TestCase):
     def test_plugin_disabled_marker_mismatch_is_refused(self):
         (self.art / "built/beta/disabled").unlink()
         self.assertEqual(pr.main(self.argv()), 1)
+        self.assertFalse(self.pkg().exists())
+
+    def test_new_plugin_payload_cannot_borrow_source_directory_coverage(self):
+        profile = json.loads(self.profile.read_text(encoding="utf-8"))
+        profile["profiles"]["synthetic"]["plugins"][0]["extra_files"] = ["extra.txt"]
+        self.profile.write_text(json.dumps(profile), encoding="utf-8")
+        put(self.art / "built/alpha/extra.txt", "unrecorded artifact")
+        with self.assertRaisesRegex(ValueError, r"data/plugins/alpha/extra\.txt: no release recipe"):
+            pr.build(pr.parser().parse_args(self.argv()))
         self.assertFalse(self.pkg().exists())
 
     def test_no_plugins_still_stages_data_packs(self):
