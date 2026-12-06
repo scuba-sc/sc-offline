@@ -44,7 +44,7 @@ LAUNCHER_PAGE = """# Launcher
 In the package: [features](features.md#part-one), [the top page](../README.md), [security](../SECURITY.md#reporting)
 and [contributing](../CONTRIBUTING.md). A page only on the web site is not a file, and `[code](../nothing.md)` is code.
 Not in the package: [plugin page](../plugins/alpha/README.md#usage), [tools folder](../tools/),
-[handoff note](handoff/2026-01-01-note.md), [Core header](../external/sco-core/include/sc_x.h#L10)
+[Core header](../external/sco-core/include/sc_x.h#L10)
 and [creative](../external/sc-creative/README.md). Web: [site](https://example.com/a) and [mail](mailto:a@example.com).
 [inside](#launcher)
 
@@ -76,7 +76,6 @@ class PackageRelease(unittest.TestCase):
             put(self.src / name, name)
         put(self.src / "docs/launcher.md", LAUNCHER_PAGE)
         put(self.src / "docs/features.md", "# Features\n## Part one\n")
-        put(self.src / "docs/handoff/2026-01-01-note.md", "maintainer note, links to [the page](../launcher.md)\n")
         put(self.src / "SECURITY.md", "security\n")
         put(self.src / "CONTRIBUTING.md", "contributing\n")
         put(self.src / "plugins/alpha/README.md", "# Alpha\n## Usage\n")
@@ -178,7 +177,6 @@ class PackageRelease(unittest.TestCase):
         # rewritten: not in the package, anchor kept, a folder as tree
         self.assertIn(f"({repo}/blob/v0.8.0/plugins/alpha/README.md#usage)", page)
         self.assertIn(f"({repo}/tree/v0.8.0/tools)", page)
-        self.assertIn(f"({repo}/blob/v0.8.0/docs/handoff/2026-01-01-note.md)", page)
         self.assertIn("(https://github.com/scuba-sc/sco-core/blob/main/include/sc_x.h#L10)", page)
         self.assertIn("(https://github.com/scuba-sc/sc-creative/blob/main/README.md)", page)
         self.assertIn(f"[ref]: {repo}/blob/v0.8.0/tools/check.py", page)
@@ -198,19 +196,15 @@ class PackageRelease(unittest.TestCase):
                 self.assertIsNotNone(resolved, (md, target))
                 self.assertTrue((tree / resolved).exists(), (md, target))
 
-    def test_security_and_contributing_ship_and_handoff_pages_do_not(self):
+    def test_security_and_contributing_ship(self):
         self.assertEqual(pr.main(self.argv()), 0)
         pkg = self.pkg()
         self.assertEqual((pkg / "SECURITY.md").read_bytes(), b"security\n")
         self.assertEqual((pkg / "CONTRIBUTING.md").read_bytes(), b"contributing\n")
-        self.assertFalse((pkg / "docs/handoff").exists())
         manifest = json.loads((pkg / "manifest.json").read_text(encoding="utf-8"))
         listed = {entry["path"] for entry in manifest["files"]}
         self.assertIn("SECURITY.md", listed)
         self.assertIn("CONTRIBUTING.md", listed)
-        self.assertFalse([p for p in listed if p.startswith("docs/handoff/")])
-        with zipfile.ZipFile(self.out / "sc-offline-v0.8.0.zip") as z:
-            self.assertFalse([n for n in z.namelist() if "/docs/handoff/" in n])
         # the manifest records the rewritten page, so the folder and the zip agree with it
         entry = next(e for e in manifest["files"] if e["path"] == "docs/launcher.md")
         self.assertEqual(entry["sha256"], hashlib.sha256((pkg / "docs/launcher.md").read_bytes()).hexdigest())
@@ -320,8 +314,8 @@ class PackageRelease(unittest.TestCase):
             self.assertTrue((out / rel).is_file(), rel)
         self.assertFalse((out / "data/buildables.txt").exists())
         self.assertTrue((out / "data/plugins/build_catalog/lists/buildables.txt").is_file())
-        self.assertTrue((out / "docs/launcher.md").is_file())
-        self.assertFalse((out / "docs/handoff").exists())
+        for rel in pr.tracked(ROOT, "docs"):
+            self.assertEqual((out / rel).read_bytes(), (ROOT / rel).read_bytes(), rel)
         pack = out / "data/plugins/loadout_lists"
         self.assertEqual({p.name for p in (pack / "lists").iterdir()}, {"items.txt", "outfits.txt", "loadout_slots.txt"})
         self.assertEqual((pack / "plugin.ini").read_bytes(), (ROOT / "plugins/loadout/lists-plugin.ini").read_bytes())

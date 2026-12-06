@@ -28,7 +28,7 @@ The pins it moves, by what they are:
 
 in .github/workflows/build.yml, tools/check_*_sdk.py, tools/contracts_sdk_check.py,
 tools/ci-stable-sdk-preflight.sh, tools/test_sdk_generators.py and docs/sdk-workflows.md; and `sdk-vX` in the CMake
-files. It does not touch history: docs/handoff/, the "Published SDK X" sections of docs/sdk-candidate.md,
+files. It does not touch history: the "Published SDK X" sections of docs/sdk-candidate.md,
 CHANGELOG.md, external/ and launcher-rs/. The current values are read from the repository itself
 (tools/check_inspector_sdk.py, the expected-hash table and assertions in build.yml, docs/sdk-workflows.md), so a
 run on a tree that is already at the target changes nothing.

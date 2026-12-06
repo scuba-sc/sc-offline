@@ -115,23 +115,12 @@ LIST_RE = re.compile(r'lists/([a-z0-9_]+)\.txt')
 CALL_RE = re.compile(r'(?<![A-Za-z0-9_])(Invoke|Forward|invoke|BindBuiltinHotkey)\s*\(')
 
 
-# Pages the package must carry, and folders of the repository that must stay out of it.
+# Pages the package must carry.
 REQUIRED_PAGES = ('README.md', 'CHANGELOG.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'SECURITY.md', 'CONTRIBUTING.md')
-NOT_PACKAGED = ('docs/handoff/',)
 SCHEME_RE = re.compile(r'^(?:[A-Za-z][A-Za-z0-9+.\-]*:|//)')
 INLINE_LINK_RE = re.compile(r'\]\(([^)\s]+)')
 REF_LINK_RE = re.compile(r'^\s{0,3}\[[^\]]+\]:\s*(\S+)')
 CODE_SPAN_RE = re.compile(r'(`+)(?:(?!\1).)+?\1')
-
-
-def package_files_under(tree, prefixes):
-    """Package files whose '/' path starts with one of the prefixes."""
-    found = []
-    for path in sorted(tree.rglob('*')):
-        rel = path.relative_to(tree).as_posix()
-        if path.is_file() and rel.startswith(prefixes):
-            found.append(rel)
-    return found
 
 
 def markdown_link_targets(text):
@@ -543,9 +532,7 @@ def check(tree, source, allow=()):
                     continue
                 problems.error(f"{p['id']}: requires {name}, which no host capability, framework service or enabled plugin provides")
 
-    # d. a self-contained package: no maintainer notes, and every relative Markdown link resolves inside it
-    for rel in package_files_under(tree, NOT_PACKAGED):
-        problems.error(f'{rel} is a maintainer page and must not be in the package')
+    # d. a self-contained package: every required page is present and relative Markdown links resolve
     for name in REQUIRED_PAGES:
         if not (tree / name).is_file():
             problems.error(f'{name} is missing from the package')

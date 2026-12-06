@@ -24,7 +24,7 @@ Release settings: LTO, `opt-level = "s"`, stripped, `panic = "unwind"` (the menu
 
 - `crates/`: `scol-contract`, `scol-config`, `scol-install`, `scol-pcchanges`, `scol-play`, `scol-update`, `scol-plugins`, `scol-catalogue`, `scol-plugin-manager`, `scol-redact`, `scol-mcp`, `scol-ui`, `scol-cli`, `scol-menu`. Add a crate by creating `crates/<name>/`; the root `Cargo.toml` takes `crates/*`. `Cargo.lock` is committed.
 - `tests/`: parity scripts, golden files and test vectors. Each folder has a README.
-- `spike/`: a throwaway UI experiment, outside the workspace (see `spike/egui-launcher/REPORT.md`).
+- The renderer experiment moved to private evidence storage; the [renderer decision](../docs/rust-launcher.md#decisions) remains in the product docs.
 
 ## Rules
 

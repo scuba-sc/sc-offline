@@ -109,7 +109,6 @@ class BumpSdkPin(unittest.TestCase):
         put(self.root, "docs/sdk-workflows.md", WORKFLOWS_DOC)
         put(self.root, "tools/test_sdk_generators.py", TEST_FILE)
         put(self.root, "plugins/loadout/CMakeLists.txt", CMAKE)
-        put(self.root, "docs/handoff/2026-10-30-note.md", HISTORY)
         put(self.root, "CHANGELOG.md", HISTORY)
         self.sums = Path(self.tmp.name) / "SHA256SUMS"
         self.sums.write_text(sums_text(), encoding="utf-8")
@@ -195,7 +194,6 @@ class BumpSdkPin(unittest.TestCase):
         self.assertIn("'sco-sdk-2.5.0.zip'", tests)
         self.assertIn("('sco-sdk-2.4.1', SDK_SHA256)", tests)
         self.assertIn("args.sdk_version, '2.4.1'", tests)
-        self.assertEqual(self.read("docs/handoff/2026-10-30-note.md"), HISTORY)
         self.assertEqual(self.read("CHANGELOG.md"), HISTORY)
 
     def test_follow_ups_name_prose_that_still_has_the_old_version(self):
@@ -341,11 +339,11 @@ class BumpSdkPin(unittest.TestCase):
 
     def test_history_that_names_an_old_candidate_is_not_rewritten(self):
         note = "SDK sdk-v2.4.0-rc.2 was the second candidate of 2.4.0.\n"
-        put(self.root, "docs/handoff/2026-10-29-rc2.md", note)
+        put(self.root, "CHANGELOG.md", note)
         argv = self.target()
         argv[argv.index("--tag") + 1] = "sdk-v2.4.1-rc.1"
         self.assertEqual(self.run_main(*argv)[0], 0)
-        self.assertEqual(self.read("docs/handoff/2026-10-29-rc2.md"), note)
+        self.assertEqual(self.read("CHANGELOG.md"), note)
 
     def test_sha256sums_parser_takes_both_separators(self):
         parsed = bump.parse_sums(sums_text())
