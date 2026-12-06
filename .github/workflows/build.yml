@@ -675,6 +675,14 @@ jobs:
           channel="$(sed -n 's/^channel *= *"\(.*\)".*/\1/p' rust-toolchain.toml)"
           rustup toolchain install "$channel" --profile minimal --component clippy --component rustfmt --target x86_64-pc-windows-msvc
           cargo --version
+      - name: Generate test ZIPs and check corpus determinism
+        run: |
+          python tests/zip-corpus/generate.py --check-inputs
+          PYTHONHASHSEED=1 python tests/zip-corpus/generate.py
+          second="$(mktemp -d)"
+          trap 'rm -rf "$second"' EXIT
+          PYTHONHASHSEED=2 python tests/zip-corpus/generate.py --output "$second"
+          diff -qr tests/zip-corpus/generated "$second"
       - name: Clippy, warnings are errors
         run: cargo clippy --workspace --all-targets -- -D warnings
       # tools/build_rust_release.py is the release build: `cargo build --locked --release --workspace` with the
@@ -684,14 +692,6 @@ jobs:
       - name: Build every crate (release, locked, build-machine paths remapped)
         shell: bash
         run: python ../tools/build_rust_release.py --target-dir target --out "$RUNNER_TEMP/rust-release"
-      - name: Generate test ZIPs and check corpus determinism
-        run: |
-          python tests/zip-corpus/generate.py --check-inputs
-          PYTHONHASHSEED=1 python tests/zip-corpus/generate.py
-          second="$(mktemp -d)"
-          trap 'rm -rf "$second"' EXIT
-          PYTHONHASHSEED=2 python tests/zip-corpus/generate.py --output "$second"
-          diff -qr tests/zip-corpus/generated "$second"
       - name: Test every crate (locked)
         run: cargo test --locked --workspace
       - name: Window self test (no window, no GPU; fixture index and TEST key, never a release build)
