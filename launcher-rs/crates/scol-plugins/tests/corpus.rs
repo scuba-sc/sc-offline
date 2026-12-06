@@ -49,7 +49,9 @@ fn every_zip_in_the_corpus_matches_expected() {
     let mut count = 0;
     for r in rows().iter().filter(|r| r.kind == "zip") {
         count += 1;
-        let path = corpus_dir().join("cases").join(format!("{}.zip", r.name));
+        let path = corpus_dir()
+            .join("generated")
+            .join(format!("{}.zip", r.name));
         let got = verify::verify_archive(&path);
         match (r.verdict.as_str(), got) {
             ("ok", Ok(_)) => {}
@@ -117,14 +119,14 @@ fn every_manifest_in_the_corpus_matches_expected() {
 #[test]
 fn corpus_files_and_expected_rows_match() {
     let rows = rows();
-    for (sub, ext, kind) in [("cases", "zip", "zip"), ("manifests", "ini", "ini")] {
+    for (sub, ext, kind) in [("generated", "zip", "zip"), ("manifests", "ini", "ini")] {
         let listed: BTreeSet<String> = rows
             .iter()
             .filter(|r| r.kind == kind)
             .map(|r| format!("{}.{ext}", r.name))
             .collect();
         let on_disk: BTreeSet<String> = std::fs::read_dir(corpus_dir().join(sub))
-            .expect("corpus folder")
+            .expect("corpus folder missing; run python tests/zip-corpus/generate.py first")
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
         assert_eq!(listed, on_disk, "{sub}: files and expected.tsv rows differ");

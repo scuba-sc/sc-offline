@@ -675,6 +675,14 @@ jobs:
           channel="$(sed -n 's/^channel *= *"\(.*\)".*/\1/p' rust-toolchain.toml)"
           rustup toolchain install "$channel" --profile minimal --component clippy --component rustfmt --target x86_64-pc-windows-msvc
           cargo --version
+      - name: Generate test ZIPs and check corpus determinism
+        run: |
+          python tests/zip-corpus/generate.py --check-inputs
+          PYTHONHASHSEED=1 python tests/zip-corpus/generate.py
+          second="$(mktemp -d)"
+          trap 'rm -rf "$second"' EXIT
+          PYTHONHASHSEED=2 python tests/zip-corpus/generate.py --output "$second"
+          diff -qr tests/zip-corpus/generated "$second"
       - name: Clippy, warnings are errors
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Generate the C++ MCP replay vectors
@@ -745,9 +753,6 @@ jobs:
         run: |
           python tools/check_launcher_mcp.py --exe launcher-rs/target/release/sc-offline.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Plugin zip corpus matches its generator
-        working-directory: .
-        run: python launcher-rs/tests/zip-corpus/generate.py --check
       - name: C++ launcher still matches the golden contract files the Rust crates load
         working-directory: .
         run: python tools/check_launcher_contract.py

@@ -11,6 +11,7 @@ Needs rustup and cargo on `PATH`. The toolchain is pinned in `rust-toolchain.tom
 ```
 cd launcher-rs
 cargo build --release --workspace --locked
+python tests/zip-corpus/generate.py
 cargo test --workspace --locked
 cargo clippy --workspace --all-targets -- -D warnings
 cargo deny check

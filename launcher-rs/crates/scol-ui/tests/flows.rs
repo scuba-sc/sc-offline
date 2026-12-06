@@ -22,9 +22,15 @@ fn launcher_rs() -> PathBuf {
 }
 
 fn corpus_zip(name: &str) -> PathBuf {
-    launcher_rs()
-        .join("tests/zip-corpus/cases")
-        .join(format!("{name}.zip"))
+    let path = launcher_rs()
+        .join("tests/zip-corpus/generated")
+        .join(format!("{name}.zip"));
+    assert!(
+        path.is_file(),
+        "missing ZIP fixture {}; run python tests/zip-corpus/generate.py from launcher-rs",
+        path.display()
+    );
+    path
 }
 
 fn golden(name: &str) -> String {

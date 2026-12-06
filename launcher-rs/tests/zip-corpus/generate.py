@@ -2,8 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Generate the shared plugin zip corpus.
 
-    python generate.py            write cases/, manifests/ and expected.tsv next to this script
-    python generate.py --check    fail if the files on disk differ from what this script produces
+    python generate.py                  write ZIPs to generated/
+    python generate.py --output DIR     write ZIPs to a new or empty directory
+    python generate.py --check-inputs   check the tracked manifests and verdicts
+    python generate.py --update-inputs  refresh the tracked manifests and verdicts after source edits
 
 The archives are built byte by byte with the standard library only (no zipfile writer), so the
 hostile ones can break exactly one rule each. Payloads are inert test bytes. Output is
@@ -670,14 +672,9 @@ for label, body in (
 
 # ---- output ---------------------------------------------------------------------------------
 
-def outputs():
-    """Return {relative path: bytes}."""
+def source_inputs():
+    """Return the authored manifest bytes and verdict table, by relative path."""
     files_out = {}
-    names = set()
-    for name, data, *_ in ZIP_CASES:
-        assert name not in names, name
-        names.add(name)
-        files_out[f"cases/{name}.zip"] = data
     names = set()
     for name, data, *_ in INI_CASES:
         assert name not in names, name
@@ -694,30 +691,51 @@ def outputs():
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--check", action="store_true", help="compare with the files on disk, write nothing")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--output", type=Path, help="write ZIPs to this new or empty directory")
+    mode.add_argument("--check-inputs", action="store_true", help="check tracked inputs without writing")
+    mode.add_argument("--update-inputs", action="store_true", help="refresh tracked inputs")
     args = ap.parse_args()
-    out = outputs()
-    if args.check:
+    if args.check_inputs or args.update_inputs:
+        return maintain_inputs(check=args.check_inputs)
+
+    destination = args.output if args.output is not None else HERE / "generated"
+    destination.mkdir(parents=True, exist_ok=True)
+    if args.output is not None and any(destination.iterdir()):
+        ap.error("--output must be a new or empty directory")
+    archives = {f"{name}.zip": data for name, data, *_ in ZIP_CASES}
+    assert len(archives) == len(ZIP_CASES), "duplicate ZIP case name"
+    for name, data in archives.items():
+        (destination / name).write_bytes(data)
+    for path in destination.glob("*.zip"):
+        if path.name not in archives:
+            path.unlink()
+    print(f"wrote {len(archives)} ZIP archives")
+    return 0
+
+
+def maintain_inputs(*, check):
+    out = source_inputs()
+    if check:
         problems = 0
         for rel, data in sorted(out.items()):
             path = HERE / rel
             if not path.is_file() or path.read_bytes() != data:
                 print(f"differs or missing: {rel}", file=sys.stderr)
                 problems += 1
-        for sub in ("cases", "manifests"):
-            for path in sorted((HERE / sub).glob("*")):
-                if f"{sub}/{path.name}" not in out:
-                    print(f"unexpected file: {sub}/{path.name}", file=sys.stderr)
-                    problems += 1
-        print("corpus is up to date" if not problems else f"{problems} problem(s)")
+        for path in sorted((HERE / "manifests").glob("*.ini")):
+            if f"manifests/{path.name}" not in out:
+                print(f"unexpected manifest: {path.name}", file=sys.stderr)
+                problems += 1
+        print("corpus inputs match" if not problems else f"{problems} problem(s)")
         return 1 if problems else 0
-    for sub in ("cases", "manifests"):
-        (HERE / sub).mkdir(exist_ok=True)
-        for path in (HERE / sub).glob("*"):
+    (HERE / "manifests").mkdir(exist_ok=True)
+    for path in (HERE / "manifests").glob("*.ini"):
+        if f"manifests/{path.name}" not in out:
             path.unlink()
     for rel, data in out.items():
         (HERE / rel).write_bytes(data)
-    print(f"wrote {len(ZIP_CASES)} archives and {len(INI_CASES)} manifests")
+    print(f"updated {len(INI_CASES)} manifests and expected.tsv")
     return 0
 
 
