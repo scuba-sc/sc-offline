@@ -148,6 +148,7 @@ Windows, with cargo on `PATH` and the MSVC linker reachable. Use your own `CARGO
 cd launcher-rs
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
+python tests/zip-corpus/generate.py
 cargo test --workspace --locked
 cargo deny check
 cargo build --release --workspace --locked
@@ -165,7 +166,7 @@ Parity and proof scripts. All use scratch folders under `SCOL_SCRATCH` (else the
 | `cargo run -p scol-ui --features fixtures -- --ui-self-test` | every page builds in both languages and the page actions write the right files |
 | `SCOL_CPP_UPDATE_EXE=<C++ build with -DSCO_UPDATE_TEST> cargo test -p scol-update --features test-hooks` | the old updater and the new exe accept each other |
 | `python tests/plugins/creative-proof.py ...`, `python tests/plugins/settings_proof.py` | the plugin chain with the real creative plugin; settings read and written by a second SQLite implementation |
-| `python tests/zip-corpus/generate.py --check`, `run_python.py` | the zip corpus is current; the Python tool agrees |
+| [Plugin ZIP corpus](../launcher-rs/tests/zip-corpus/README.md) | two generations produce the same files and bytes; the pinned SDK Python tool agrees with the tracked verdicts |
 | `python tools/check_launcher_mcp.py --exe <exe>` | the MCP stdio session |
 | `CORE=<core checkout> OUT=<scratch> bash tests/menu/run.sh` | the menu host tests ([rust-menu.md](rust-menu.md#build-and-test)) |
 

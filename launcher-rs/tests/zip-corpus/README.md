@@ -3,19 +3,33 @@
 Good and hostile plugin archives and `plugin.ini` files, shared by the Rust verifier
 (`crates/scol-plugins`) and the SDK Python tool (`sdk/tools/sco-plugin-verify.py` in sco-core).
 
-- `generate.py` writes `cases/`, `manifests/` and `expected.tsv`. `generate.py --check` fails if the
-  files on disk differ. Archives are built byte by byte with the standard library. Payloads are
-  inert test bytes.
-- `expected.tsv` holds the verdict for each file. It is written by hand in `generate.py`, not
-  copied from either tool.
-- Rust: `cargo test -p scol-plugins --locked --offline --test corpus`.
-- Python: build `sco-plugin-check` from the sco-core `sdk/` folder with its CMake file, then
-  `python run_python.py --sdk <sco-core>/sdk --checker <path to sco-plugin-check>`.
-- `PYTHON-TOOL.txt` pins the sco-core commit and file hashes the two tools were last agreed on.
+From `launcher-rs/`, run this preparation step before the workspace tests or the Python parity run:
 
-CI runs the Rust corpus test (inside `cargo test --locked`) and `generate.py --check`. The Python
-parity run is manual: it needs a `sco-plugin-check` built from sco-core, which CI does not build.
-Rerun it whenever the verifier, the corpus or the pinned sco-core tool changes.
+```sh
+python tests/zip-corpus/generate.py
+cargo test --workspace --locked
+```
+
+The first command writes the ZIPs to the ignored `generated/` directory next to `generate.py`.
+The Rust verifier, Catalogue and UI tests, and the SDK Python parity runner all read those same ZIPs.
+The archives are built byte for byte with the Python standard library and contain inert test bytes.
+
+`manifests/` and `expected.tsv` stay in Git. The verdicts are authored in `generate.py`, not copied
+from either verifier. After editing the cases in the generator, run `generate.py --update-inputs`
+to refresh those tracked inputs, then rerun the preparation step and tests.
+
+CI checks the tracked inputs with `generate.py --check-inputs`, generates the ZIPs twice with
+different Python hash seeds, and compares the file sets and bytes before running the workspace tests.
+
+For Python parity, build `sco-plugin-check` with the CMake file in the pinned sco-core `sdk/`.
+After preparing the ZIPs, run this from `launcher-rs/`:
+
+```sh
+python tests/zip-corpus/run_python.py --sdk <sco-core>/sdk --checker <path to sco-plugin-check>
+```
+
+`PYTHON-TOOL.txt` records the pinned sco-core commit and hashes this run checks. CI does not build
+the checker for this test; run it manually when the verifier, corpus, or pinned tool changes.
 
 Only the pass or refuse verdict is compared with Python for refused archives. Message text is not
 guaranteed identical (quoting of names and number formatting differ). The Rust test checks the exact
