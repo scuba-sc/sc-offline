@@ -27,7 +27,7 @@ pub const RESERVED_IDS: [&str; 4] = ["sco", "host", "menu", "game"];
 pub struct Host {
     pub api_major: u16,
     pub api_minor: u16,
-    /// The SDK the launcher is pinned to, for example `2.4.1`.
+    /// The SDK version supplied by the launcher's Core metadata or explicitly by the caller.
     pub sdk: Version,
 }
 

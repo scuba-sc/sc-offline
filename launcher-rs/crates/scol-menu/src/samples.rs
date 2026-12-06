@@ -188,7 +188,7 @@ pub fn host_status() -> Vec<NodeSpec> {
         WIDGET_LABEL,
         1,
         0,
-        "Game found. Mods: 9 loaded, 0 failed. Core 2.4.1.",
+        "Game found. Mods: 9 loaded, 0 failed. Core 9.8.7.",
         "",
     )]
 }
