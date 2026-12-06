@@ -35,13 +35,13 @@ Not run in game. See [docs/status.md](../../docs/status.md).
 
 ## Developer notes
 
-Build against the extracted SDK 2.4.1 `include/` directory, which must hold `sc_mining.h`.
+Use the extracted `legacy` kit built from the selected Core ([SDK workflows](../../docs/sdk-workflows.md)). Its `include/` must hold `sc_mining.h`.
 
 ```sh
-cmake -S plugins/mining -B build-mining -DSCO_SDK_INCLUDE_DIR=<sdk>/include -DSCO_WORKFLOW_TESTS=ON
+cmake -S plugins/mining -B build-mining -DSCO_SDK_INCLUDE_DIR=<kit>/include -DSCO_WORKFLOW_TESTS=ON
 cmake --build build-mining --config Release --target sc-offline-mining mining-module-test
 ctest --test-dir build-mining -C Release -R "^mining-workflow$" --output-on-failure
 cmake --install build-mining --config Release --prefix <stage> --component mining
 ```
 
-The install puts the module, `plugin.ini`, `import_settings.py` and this file in `data/plugins/mining/`. The aggregate `plugins/` build compiles the plugin only with `SCO_MINING_FEATURE=ON`. `python tools/check_mining_sdk.py --archive <sdk zip> --sums <SHA256SUMS> --work <new folder outside the checkout>` runs the workflow from a verified SDK archive. Add `--candidate` and the digest options for an unpublished SDK (see [docs/sdk-candidate.md](../../docs/sdk-candidate.md)). The workflow loads the real module and covers the settings, missing or refusing services, the lifecycle, the status text, the throttled trace and the import.
+The install puts the module, `plugin.ini`, `import_settings.py` and this file in `data/plugins/mining/`. The aggregate `plugins/` build compiles the plugin only with `SCO_MINING_FEATURE=ON`. After the SDK preflight, `python tools/ci-dev-sdk-proofs.py <assets> <new-work> --feature mining` runs the isolated proof. The workflow loads the real module and covers the settings, missing or refusing services, the lifecycle, the status text, the throttled trace and the import.

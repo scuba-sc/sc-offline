@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Targeted SDK-only workflow boundary proof, including three negative controls.
 
-Pass an extracted SDK's include directory and the corresponding archive identity.
+Pass the include directory from the verified, extracted development SDK.
 No product or host include directory is given to the copied modules. CMake, a C++
 compiler and Unix Makefiles are required.
 """
@@ -26,7 +26,7 @@ def run(command, cwd, expect_success=True):
     return result
 
 
-def prove(sdk_include, sdk_archive, sdk_version, sdk_sha256):
+def prove(sdk_include):
     with tempfile.TemporaryDirectory(prefix="workflow-boundary-", dir=os.environ.get("TMPDIR")) as directory:
         root = Path(directory)
         source, build = root / "plugins", root / "build"
@@ -37,8 +37,7 @@ def prove(sdk_include, sdk_archive, sdk_version, sdk_sha256):
         shutil.copytree(ROOT / "external" / "sc-creative" / "plugins" / "creative",
                         root / "external" / "sc-creative" / "plugins" / "creative")
         run(["cmake", "-S", str(source), "-B", str(build), "-G", "Unix Makefiles",
-             f"-DSCO_SDK_INCLUDE_DIR={sdk_include}", f"-DSCO_SDK_ARCHIVE={sdk_archive}",
-             f"-DSCO_SDK_VERSION={sdk_version}", f"-DSCO_SDK_SHA256={sdk_sha256}",
+             f"-DSCO_SDK_INCLUDE_DIR={sdk_include}",
              "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON"], root)
         run(["cmake", "--build", str(build), "--target", "sc-offline-npc", "sc-offline-inspector"], root)
         all_commands = json.loads((build / "compile_commands.json").read_text())
@@ -105,11 +104,8 @@ def prove(sdk_include, sdk_archive, sdk_version, sdk_sha256):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sdk-include", required=True, type=Path)
-    parser.add_argument("--sdk-archive", required=True, type=Path)
-    parser.add_argument("--sdk-version", required=True)
-    parser.add_argument("--sdk-sha256", required=True)
     args = parser.parse_args()
     include = args.sdk_include.resolve()
     if not (include / "sco_api.h").is_file():
         parser.error("--sdk-include must contain sco_api.h")
-    prove(include, args.sdk_archive.resolve(), args.sdk_version, args.sdk_sha256)
+    prove(include)

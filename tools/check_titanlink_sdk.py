@@ -15,7 +15,8 @@ import shlex
 import shutil
 import sys
 sys.dont_write_bytecode = True
-from check_inspector_sdk import add_windows_toolchain_options, windows_cmake_args, contained, run, verify_extract
+from check_inspector_sdk import (add_sdk_proof_options, add_windows_toolchain_options, windows_cmake_args,
+                                 contained, run, sdk_identity, verify_extract)
 ROOT = Path(__file__).resolve().parent.parent
 
 def trace_posix(build, source, sdk, public, feature="titanlink"):
@@ -113,8 +114,9 @@ def main(args):
     manifest = (feature / 'plugin.ini').read_bytes()
     if not (feature / 'disabled').is_file():
         raise AssertionError('TitanLink optional folder must remain disabled')
+    identity = sdk_identity(args)
     work.mkdir(parents=True, exist_ok=False)
-    sdk, public = verify_extract(args.archive.resolve(), args.sums.resolve(), work / 'sdk')
+    sdk, public = verify_extract(args.archive.resolve(), args.sums.resolve(), work / 'sdk', identity)
     source = work / 'source'
     shutil.copytree(feature, source / 'plugins/titanlink')
     (source / 'tools').mkdir()
@@ -212,14 +214,12 @@ def main(args):
         run(['cmake', '-S', cpp.parent, '-B', build], work)
         run(['cmake', '--build', build, '--target', 'clean'], work)
         run(['cmake', '--build', build, '--target', 'sc-offline-titanlink'], work)
-    print('TitanLink SDK proof: PASS (synthetic; Windows/cross-process/graphics NOT VERIFIED; not run in game)')
+    print('TitanLink development SDK proof: PASS (synthetic; cross-process/graphics NOT VERIFIED; not run in game)')
 
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--archive', type=Path, required=True)
-    parser.add_argument('--sums', type=Path, required=True)
-    parser.add_argument('--work', type=Path, required=True, help='New directory outside checkout')
+    add_sdk_proof_options(parser)
     parser.add_argument('--generator', default='Visual Studio 18 2026',
                         choices=('Visual Studio 16 2019', 'Visual Studio 17 2022', 'Visual Studio 18 2026'),
                         help='Windows Visual Studio generator for MSBuild dependency proofs')

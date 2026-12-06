@@ -7,7 +7,7 @@ import tempfile
 root = pathlib.Path(__file__).resolve().parent.parent
 source = (root / "CMakeLists.txt").read_text()
 start = source.index('option(SCO_ASOP_HOST_COMPOSITION ')
-end = source.index('set(SCO_HOST_SOURCE_DIR ', start)
+end = source.index('if(SCO_ASOP_SELECTION_COMPOSITION AND NOT SCO_ASOP_HOST_COMPOSITION)', start)
 gate = source[start:end]
 with tempfile.TemporaryDirectory() as temp:
     project = pathlib.Path(temp)

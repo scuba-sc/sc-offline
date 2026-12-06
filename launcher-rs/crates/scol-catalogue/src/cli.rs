@@ -95,7 +95,7 @@ fn parse_opts(args: &[String]) -> Result<Opts, String> {
 fn host_from(o: &Opts) -> Result<Host, String> {
     let sdk = o.sdk.as_deref().ok_or("--sdk is required")?;
     let api = o.api.as_deref().ok_or("--api is required")?;
-    let sdk = Version::parse(sdk).ok_or("--sdk is not a version like 2.4.1")?;
+    let sdk = Version::parse(sdk).ok_or("--sdk is not a version like 1.2.3")?;
     let (a, b) = api.split_once('.').ok_or("--api must be <major>.<minor>")?;
     let major = a.parse().map_err(|_| "--api must be <major>.<minor>")?;
     let minor = b.parse().map_err(|_| "--api must be <major>.<minor>")?;

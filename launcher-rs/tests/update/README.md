@@ -38,7 +38,7 @@ Three tests run only when `SCOL_CPP_UPDATE_EXE` names a C++ `sc-offline.exe` bui
 - the Rust updater swaps in a zip whose new exe is the C++ exe, using the real `--self-test` launch, and rolls
   back when the exe is not the promised version.
 
-Build that C++ exe: `cmake -S <sc-offline> -B <dir> -DSCO_HOST_SOURCE_DIR=<core export> "-DCMAKE_CXX_FLAGS=-DSCO_UPDATE_TEST -EHsc"`
+With the Core submodule initialized, build that C++ exe: `cmake -S <sc-offline> -B <dir> "-DCMAKE_CXX_FLAGS=-DSCO_UPDATE_TEST -EHsc"`
 then `cmake --build <dir> --config Release --target sc-offline`.
 
 `--features test-hooks` adds `--apply-zip` to the Rust command, like the C++ test build. Never in a release build.

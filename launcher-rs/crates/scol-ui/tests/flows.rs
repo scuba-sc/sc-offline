@@ -110,7 +110,8 @@ fn write_catalogue(here: &Path, zip: &str, review: &str, sequence: u64, corrupt:
         "plugins": [{
             "id": report.manifest.id, "name": report.manifest.name, "version": report.manifest.version,
             "kind": report.manifest.kind.as_str(), "api": report.manifest.api,
-            "sdk": ">=2.4.1, <2.5", "license": "GPL-3.0-only", "maintainers": ["example-org"],
+            "sdk": format!(">={}", scol_contract::pinned_core::sdk()),
+            "license": "GPL-3.0-only", "maintainers": ["example-org"],
             "review": review, "evidence": "Synthetic fixture. Not run in game.",
             "source": {"repository": "https://github.com/example-org/sc-fixture",
                        "commit": "0123456789abcdef0123456789abcdef01234567", "path": "plugins/fixture"},

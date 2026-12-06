@@ -43,15 +43,15 @@ Not run in game. See [docs/status.md](../../docs/status.md).
 
 ## Developer notes
 
-Build against the extracted SDK 2.4.1 `include/` directory, which must hold `sco_widgets.h` and `sco_content.h`.
+Use the extracted `legacy` kit built from the selected Core ([SDK workflows](../../docs/sdk-workflows.md)). Its `include/` must hold `sco_widgets.h` and `sco_content.h`.
 
 ```sh
-cmake -S plugins/crew -B build-crew -DSCO_SDK_INCLUDE_DIR=<sdk>/include -DSCO_WORKFLOW_TESTS=ON
-cmake --build build-crew --config Release --target sc-offline-crew
+cmake -S plugins/crew -B build-crew -DSCO_SDK_INCLUDE_DIR=<kit>/include -DSCO_WORKFLOW_TESTS=ON
+cmake --build build-crew --config Release --target sc-offline-crew crew-module-test
 ctest --test-dir build-crew -C Release --output-on-failure
 cmake --install build-crew --config Release --prefix <stage> --component crew
 ```
 
-The test is `crew-module-workflow`. `python tools/check_crew_sdk.py --archive <sdk zip> --sums <SHA256SUMS> --work <new folder outside the checkout>` runs it from a verified SDK archive. Add `--sanitizers` on POSIX, and `--candidate` with the digest options for an unpublished SDK (see [docs/sdk-candidate.md](../../docs/sdk-candidate.md)).
+The test is `crew-module-workflow`. After the SDK preflight, run `python tools/ci-dev-sdk-proofs.py <assets> <new-work> --feature crew` for the isolated proof.
 
 Services are reopened on every command and tick, and complete table extents and null members are checked first. All mutations run on the game thread. A native fault means a restart, not a reload.

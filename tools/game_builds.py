@@ -9,6 +9,7 @@ verified on), <core>/docs/game/builds.json (the register of builds the rows were
   launcher-rs/crates/scol-contract/src/core.json
 
   python tools/game_builds.py --core external/sco-core            write the files
+  python tools/game_builds.py --core <core> --out-dir <dir>    write build-local copies
   python tools/game_builds.py --core external/sco-core --check    fail if a file is stale
 
 The launcher uses game_builds.json to tell the player whether the installed game build is the one
@@ -99,9 +100,14 @@ def generate_core(core):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--core", required=True, type=Path, help="sco-core source directory")
-    ap.add_argument("--check", action="store_true", help="fail when the generated file is stale")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--out-dir", type=Path, help="Write to a build's output directory")
+    mode.add_argument("--check", action="store_true", help="fail when the generated file is stale")
     args = ap.parse_args()
     outputs = ((OUT, generate(args.core)), (CORE_OUT, generate_core(args.core)))
+    if args.out_dir:
+        args.out_dir.mkdir(parents=True, exist_ok=True)
+        outputs = tuple((args.out_dir / out.name, text) for out, text in outputs)
     if args.check:
         stale = [
             str(out.relative_to(ROOT))
@@ -114,7 +120,7 @@ def main():
         return
     for out, text in outputs:
         out.write_text(text, encoding="utf-8", newline="\n")
-        print(f"wrote {out.relative_to(ROOT)}")
+        print(f"wrote {out if args.out_dir else out.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":

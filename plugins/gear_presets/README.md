@@ -39,10 +39,10 @@ Not run in game. See [docs/status.md](../../docs/status.md).
 
 ## Developer notes
 
-Build against the extracted SDK 2.4.1 `include/` directory, which must hold `sc_inventory.h`, `sco_storage.h` and `scosdk/game/inventory_layout.hpp`. Without that header the plugin compiles to nothing and the configure step refuses an older SDK.
+Use the extracted `legacy` kit built from the selected Core ([SDK workflows](../../docs/sdk-workflows.md)). Its `include/` must hold `sc_inventory.h`, `sco_storage.h` and `scosdk/game/inventory_layout.hpp`. Without that layout header the plugin compiles to nothing and configure refuses the kit.
 
 ```sh
-cmake -S plugins/gear_presets -B build-gear-presets -DSCO_SDK_INCLUDE_DIR=<sdk>/include -DSCO_GEAR_PRESETS_TESTS=ON
+cmake -S plugins/gear_presets -B build-gear-presets -DSCO_SDK_INCLUDE_DIR=<kit>/include -DSCO_GEAR_PRESETS_TESTS=ON
 cmake --build build-gear-presets --config Release
 ctest --test-dir build-gear-presets -C Release --output-on-failure
 ```

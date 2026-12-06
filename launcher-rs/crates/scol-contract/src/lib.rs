@@ -3,8 +3,8 @@
 //!
 //! Only constants that need no golden data live here. Every item cites the C++ line it was
 //! copied from. Paths are relative to the sc-offline repository root. Line numbers are for the
-//! `codex/2.4.1-offline-integration` base commit 23da1900, not for a working copy with later
-//! edits to `launcher/launcher.cpp`. Read them with `git show 23da1900:launcher/launcher.cpp`.
+//! source at base commit 23da1900, not for a working copy with later edits to `launcher/launcher.cpp`.
+//! Read them with `git show 23da1900:launcher/launcher.cpp`.
 //! Re-pin them when the C++ source moves. A cite described as "comment at" points at the
 //! comment that states the fact, not at the code line that builds it.
 //!
@@ -182,7 +182,7 @@ pub const CAPABILITIES_JSON: &str = include_str!("capabilities.json");
 pub mod game_builds {
     /// The generated list (`tools/game_builds.py`, from Core's `sc_game_pack.h` and
     /// `docs/game/builds.json`). `tests/game_builds.rs` reads it with a real JSON parser too.
-    pub const JSON: &str = include_str!("game_builds.json");
+    pub const JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/game_builds.json"));
 
     /// A build of Core's register.
     #[derive(Debug, Clone, PartialEq, Eq)]
@@ -282,11 +282,10 @@ pub mod game_builds {
 }
 
 /// What the pinned sco-core gives this launcher: the SDK version it reports and the plugin API its
-/// host loads. `tools/game_builds.py` writes `core.json` from Core's `sdk/VERSION` and
-/// `include/sco_api.h`, so moving the Core pin and running the tool moves both, and CI fails while
-/// the file is stale. `tests/pinned_core.rs` reads it with a real JSON parser too.
+/// host loads. `tools/game_builds.py` generates this from the selected Core's `sdk/VERSION` and
+/// `include/sco_api.h` at build time. CI also checks the committed snapshot against the gitlink.
 pub mod pinned_core {
-    pub const JSON: &str = include_str!("core.json");
+    pub const JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/core.json"));
 
     fn value(key: &str) -> String {
         super::json_values(JSON, key)
@@ -295,7 +294,7 @@ pub mod pinned_core {
             .unwrap_or_default()
     }
 
-    /// The SDK version of the pinned Core, for example "2.4.1".
+    /// The SDK version of the Core selected for this build.
     pub fn sdk() -> String {
         value("sdk")
     }

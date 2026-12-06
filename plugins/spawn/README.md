@@ -48,15 +48,15 @@ Run in game (maintainer, build 4.10.200.58746): a ship spawned, the maintainer b
 
 ## Developer notes
 
-Build against the extracted SDK 2.4.1 `include/` directory, which must hold `sco_widgets.h` and `sco_content.h`.
+Use the extracted `legacy` kit built from the selected Core ([SDK workflows](../../docs/sdk-workflows.md)). Its `include/` must hold `sco_widgets.h` and `sco_content.h`.
 
 ```sh
-cmake -S plugins/spawn -B build-spawn -DSCO_SDK_INCLUDE_DIR=<sdk>/include -DSCO_WORKFLOW_TESTS=ON
+cmake -S plugins/spawn -B build-spawn -DSCO_SDK_INCLUDE_DIR=<kit>/include -DSCO_WORKFLOW_TESTS=ON
 cmake --build build-spawn --config Release --target sc-offline-spawn spawn-module-test
 ctest --test-dir build-spawn -C Release --output-on-failure
 cmake --install build-spawn --config Release --prefix <stage> --component spawn
 ```
 
-The test is `spawn-module-workflow`; `asop-selection-workflow` runs too when the SDK has `sc_asop_selection.h`. `python tools/check_spawn_sdk.py --archive <sdk zip> --sums <SHA256SUMS> --work <new folder outside the checkout>` runs them from a verified SDK archive. Add `--sanitizers` on POSIX, and `--candidate` with the digest options for an unpublished SDK (see [docs/sdk-candidate.md](../../docs/sdk-candidate.md)). On Windows pass `-A x64` to the configure step.
+The test is `spawn-module-workflow`; `asop-selection-workflow` runs too when the kit has `sc_asop_selection.h`. After the SDK preflight, run `python tools/ci-dev-sdk-proofs.py <assets> <new-work> --feature spawn` for the isolated proof. On Windows pass `-A x64` to the standalone configure step.
 
 Ships are spawned with `game.entities.spawn` after `spawn.entities.class_exists`, from one fresh `teleport.spatial` player pose. The plugin never uses `spawn_as`: that call does not give it the right to despawn, and it does not give the power authority Flight Ready needs. Flight Ready therefore waits for you to sit in the pilot seat and for `player_ship` to equal the plugin's ship id. Ids are 64-bit and must not be saved. Each callback checks the full table extent and null members, and services are reopened on every tick. Native faults need a restart.

@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """One contracts slice from a checksum-verified SDK, with isolated native-module proof.
 
-Local integrated SDKs are explicitly development evidence, never published-pin or
-Windows/gameplay certification. Reuses established archive and full-dependency gates.
+Development SDK evidence, not native or gameplay certification. Reuses the
+archive identity and full-dependency gates.
 """
 import argparse
 import os
@@ -13,8 +13,8 @@ import shutil
 import sys
 
 sys.dont_write_bytecode = True
-from check_inspector_sdk import (add_windows_toolchain_options, windows_cmake_args, SDK_VERSION, SDK_SHA256, contained, explicit_preflight_pin,
-                                 run, trace_posix, trace_windows, verify_extract)
+from check_inspector_sdk import (add_sdk_proof_options, add_windows_toolchain_options, windows_cmake_args,
+                                 contained, sdk_identity, run, trace_posix, trace_windows, verify_extract)
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -25,11 +25,9 @@ def main(args):
         raise AssertionError('Contracts proof must be outside the host checkout')
     if args.sanitizers and os.name == 'nt':
         raise AssertionError('Sanitizer proof requires POSIX')
-    pin = explicit_preflight_pin(args)
+    identity = sdk_identity(args)
     work.mkdir(parents=True, exist_ok=False)
-    sdk, public = verify_extract(args.archive.resolve(), args.sums.resolve(), work / 'sdk', pin=pin)
-    if args.candidate:
-        print('Explicit unpublished development compatibility preflight; SHA-256 ' + pin[1])
+    sdk, public = verify_extract(args.archive.resolve(), args.sums.resolve(), work / 'sdk', identity)
     source = work / 'source'
     (source / 'plugins').mkdir(parents=True)
     shutil.copytree(ROOT / 'plugins/contracts', source / 'plugins/contracts')
@@ -150,15 +148,7 @@ def main(args):
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--archive', type=Path, required=True)
-    parser.add_argument('--sums', type=Path, required=True)
-    parser.add_argument('--work', type=Path, required=True, help='New isolated directory')
-    parser.add_argument('--sdk-version', default=SDK_VERSION)
-    parser.add_argument('--sdk-sha256', default=SDK_SHA256)
-    parser.add_argument('--candidate', action='store_true', help='Explicit unpublished preflight archive')
-    parser.add_argument('--archive-sha256', help='Required locked digest with --candidate')
-    parser.add_argument('--sdk-source', help='Exact full Core source commit for candidate')
-    parser.add_argument('--sdk-profile', help='Candidate SDK profile (legacy)')
+    add_sdk_proof_options(parser)
     parser.add_argument('--slice', choices=('read', 'accept', 'progress', 'script', 'economy', 'metadata'), required=True)
     parser.add_argument('--boundary', action='store_true', help='POSIX boundary negative controls')
     parser.add_argument('--sanitizers', action='store_true', help='POSIX physical-pointer red/green probe')

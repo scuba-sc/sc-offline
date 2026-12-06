@@ -3,7 +3,7 @@
 A development-only check that one exact sc-offline checkout and one exact sco-core checkout belong together. You supply the commit and tree IDs of both from a reviewed record:
 
 ```
-tools/transition-pair/run.sh CORE_SOURCE BUILD_DIR OFFLINE_COMMIT OFFLINE_TREE CORE_COMMIT CORE_TREE [--verify-only|--product]
+bash tools/transition-pair/run.sh CORE_SOURCE BUILD_DIR OFFLINE_COMMIT OFFLINE_TREE CORE_COMMIT CORE_TREE [--verify-only|--product]
 ```
 
 All four IDs must be full lowercase 40-character Git SHA-1 values. Do not derive them from a moving ref, from the checkout under test, or from uncommitted work. The sc-offline IDs are supplied by you because a tracked script cannot contain the commit ID of the tree that contains it.
