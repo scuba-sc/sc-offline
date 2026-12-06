@@ -24,10 +24,9 @@ string(REPLACE "#include \"../launcher/mcp_server.h\"" "#include \"${MCP_LAUNCHE
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/launcher_mcp_test_recorded.inc" "${MCP_TEST_SRC}")
 add_executable(launcher_mcp_dump dump.cpp)
 target_include_directories(launcher_mcp_dump PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
-# The Rust crates scol-redact and scol-mcp replay launcher-rs/tests/mcp-vectors/vectors.json. This test regenerates it from
-# the C++ code and requires the committed bytes: run `launcher_mcp_dump <scenarios.json> <vectors.json>` to rewrite it.
-set(MCP_VECTORS "${CMAKE_CURRENT_LIST_DIR}/../../launcher-rs/tests/mcp-vectors")
-add_test(NAME launcher_mcp_vectors COMMAND launcher_mcp_dump --check "${MCP_VECTORS}/scenarios.json" "${MCP_VECTORS}/vectors.json")
+# Generate the shared Rust replay oracle in this build tree.
+set(MCP_SCENARIOS "${CMAKE_CURRENT_LIST_DIR}/../../launcher-rs/tests/mcp-vectors/scenarios.json")
+add_test(NAME launcher_mcp_vectors COMMAND launcher_mcp_dump "${MCP_SCENARIOS}" "${CMAKE_CURRENT_BINARY_DIR}/vectors.json")
 if(MSVC)
   target_compile_options(launcher_mcp_dump PRIVATE /W4 /WX /utf-8)
   target_compile_options(launcher_mcp_test PRIVATE /W4 /WX)

@@ -144,6 +144,9 @@ The old C++ launcher and the Rust exe accept each other's `--self-test`, so an u
 
 Windows, with cargo on `PATH` and the MSVC linker reachable. Use your own `CARGO_TARGET_DIR`.
 
+Before `cargo test`, [generate the C++ MCP replay vectors](../launcher-rs/tests/mcp-vectors/README.md)
+and set `SCOL_MCP_VECTORS` in the test shell.
+
 ```
 cd launcher-rs
 cargo fmt --all --check
@@ -169,7 +172,7 @@ Parity and proof scripts. All use scratch folders under `SCOL_SCRATCH` (else the
 | `python tools/check_launcher_mcp.py --exe <exe>` | the MCP stdio session |
 | `CORE=<core checkout> OUT=<scratch> bash tests/menu/run.sh` | the menu host tests ([rust-menu.md](rust-menu.md#build-and-test)) |
 
-The golden files under `tests/golden/` are written from the real C++ code by `tools/launcher-contract`; `python tools/check_launcher_contract.py` checks them. The MCP vectors in `tests/mcp-vectors/` are written by `tools/launcher-mcp`.
+The golden files under `tests/golden/` are written from the real C++ code by `tools/launcher-contract`; `python tools/check_launcher_contract.py` checks them.
 
 CI job `rust-launcher` (`.github/workflows/build.yml`) runs the cargo checks, the status, dry-run and install parity, the stand-in run, the window self test, the MCP session, the version check and the CRT import check, and uploads the launcher and menu for the release job. The update contract against a C++ build, the creative proof, the Python zip corpus run and the menu host run by hand. [build.md](build.md) lists the CI jobs.
 

@@ -16,6 +16,9 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo deny check
 ```
 
+For the workspace test command above, [generate the C++ MCP replay vectors](tests/mcp-vectors/README.md)
+and set `SCOL_MCP_VECTORS` in the test shell before running Cargo.
+
 Outputs in `target\release\`: `sc-offline.exe`, `scol.exe` (the same code under the name the parity scripts use), `scol-pm.exe`, `scol-ui.exe`, `scol-hello.exe`, `scol-play-standin.exe` (a stand-in game for tests) and `sc_offline_menu.dll`.
 
 Release settings: LTO, `opt-level = "s"`, stripped, `panic = "unwind"` (the menu DLL catches panics at its exports). `.cargo/config.toml` sets the static CRT, so no exe imports a vcruntime or ucrt DLL. Check it with `dumpbin /dependents target\release\sc-offline.exe`.

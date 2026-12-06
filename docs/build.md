@@ -76,6 +76,9 @@ cargo deny check
 
 Set your own `CARGO_TARGET_DIR` when several builds share a PC. Add `--locked` in CI so `Cargo.lock` must already be current.
 
+For the workspace test command above, [generate the C++ MCP replay vectors](../launcher-rs/tests/mcp-vectors/README.md)
+and set `SCOL_MCP_VECTORS` in the test shell before running Cargo.
+
 ### Release binaries
 
 Build the binaries that go into a release package with `tools/build_rust_release.py`, not with a plain `cargo build --release`:

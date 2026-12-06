@@ -253,7 +253,7 @@ sc-offline does not enable it: it is waiting for its Windows security acceptance
 
 The Rust server is `launcher-rs/crates/scol-mcp` (protocol and tools) over `scol-redact` (the
 redactor shared with the crash report); `scol-cli` supplies the files and the status checks.
-`launcher-rs/tests/mcp-vectors` holds the request and answer vectors both servers must match.
+The [MCP vector tests](../launcher-rs/tests/mcp-vectors/README.md) generate expected answers with C++ and replay them in Rust.
 The C++ twin, kept for `sc-offline-classic.exe`, is `launcher/mcp_server.h` (no Windows code, so it is
 tested on any platform) with `RunMcp` in `launcher/launcher.cpp`, and `launcher/redact.h`.
 `python tools/check_launcher_mcp.py` builds and runs the portable tests (the protocol and redaction checks in
