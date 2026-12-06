@@ -13,9 +13,10 @@ name = "sc_offline_menu"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-# glow backend (the launcher spike picked it: smaller, fewer crates). Runs on its own thread, so
-# the winit event loop is built with any_thread through the NativeOptions hook.
+# Runs on its own thread, so the winit event loop is built with any_thread through the NativeOptions
+# hook. scol-render picks the renderer: wgpu first, OpenGL (glow) as the fallback.
 eframe = { version = "0.37.0", default-features = false, features = ["glow"] }
+scol-render = { path = "../scol-render" }
 png = "0.18"
 egui = { version = "0.37.0", default-features = false }
 # Same version eframe pulls in (0.30), needed for the any-thread event loop hook.

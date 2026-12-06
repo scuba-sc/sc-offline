@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The sc-offline launcher window (egui, glow renderer). Pages match the C++ window: Home,
+//! The sc-offline launcher window (egui; wgpu, OpenGL as fallback). Pages match the C++ window: Home,
 //! Output, Plugins (with a Catalogue tab), Capabilities and Settings.
 //!
 //! The window calls the library crates directly on a worker thread: `scol-install` status,
@@ -62,30 +62,36 @@ impl eframe::App for Window {
 
 /// Open the window and block until it closes. 0 on a clean close, 1 when the window or font failed.
 pub fn run_window(here: PathBuf, backend: Arc<dyn Backend>) -> i32 {
-    let a = app::App::new(here, backend);
+    let a = app::App::new(here.clone(), backend.clone());
     let title = a.tf(
         "launcher.window.title",
         &[("version", scol_install::version::SCO_VERSION)],
     );
-    let options = eframe::NativeOptions {
-        viewport: eframe::egui::ViewportBuilder::default()
-            .with_title(title)
-            .with_inner_size(WINDOW)
-            .with_min_inner_size([640.0, 420.0]),
-        ..Default::default()
-    };
-    let mut holder = Some(a);
-    let r = eframe::run_native(
+    // The app moves into the window of the renderer that starts. A renderer that fails before that
+    // leaves it here for the next one.
+    let holder = std::rc::Rc::new(std::cell::RefCell::new(Some(a)));
+    let r = scol_render::run(
         "sc-offline",
-        options,
-        Box::new(move |cc| {
-            fonts::install(&cc.egui_ctx)?;
-            theme::apply(&cc.egui_ctx);
-            Ok(Box::new(Window {
-                app: holder.take().expect("created once"),
-                first: true,
-            }))
-        }),
+        &scol_render::order_from_env(),
+        || eframe::NativeOptions {
+            viewport: eframe::egui::ViewportBuilder::default()
+                .with_title(title.clone())
+                .with_inner_size(WINDOW)
+                .with_min_inner_size([640.0, 420.0]),
+            ..Default::default()
+        },
+        || {
+            let (holder, here, backend) = (holder.clone(), here.clone(), backend.clone());
+            Box::new(move |cc| {
+                fonts::install(&cc.egui_ctx)?;
+                theme::apply(&cc.egui_ctx);
+                let app = holder
+                    .borrow_mut()
+                    .take()
+                    .unwrap_or_else(|| app::App::new(here, backend));
+                Ok(Box::new(Window { app, first: true }))
+            })
+        },
     );
     match r {
         Ok(()) => 0,

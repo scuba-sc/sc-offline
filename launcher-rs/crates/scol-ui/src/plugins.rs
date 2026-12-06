@@ -9,7 +9,6 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use scol_catalogue::policy::Host;
-use scol_catalogue::semver::Version;
 use scol_config::plugin_ini::{parse_plugin_ini, PluginIni};
 use scol_contract::files::PLUGIN_DISABLED_MARKER;
 use scol_plugin_manager::cli::{Capture, Ctx};
@@ -19,11 +18,6 @@ use scol_plugin_manager::txn::Fault;
 use scol_plugin_manager::{list, store};
 
 use crate::backend::Backend;
-
-/// The SDK this launcher is pinned to (sco-core 2.4.1).
-pub const HOST_SDK: &str = "2.4.1";
-/// The plugin API this launcher is built against.
-pub const HOST_API: (u16, u16) = (1, 1);
 
 #[derive(Debug, Clone)]
 pub struct SettingRow {
@@ -56,8 +50,8 @@ pub fn plugins_dir(here: &Path) -> PathBuf {
     here.join("data").join("plugins")
 }
 
-/// The plugin manager's context for this install: the real clock, the host this launcher is built
-/// against, the backend's trust root and its game probe.
+/// The plugin manager's context for this install: the real clock, the host of the pinned Core, the
+/// backend's trust root and its game probe.
 pub fn pm_ctx(here: &Path, backend: &dyn Backend) -> Ctx {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -67,11 +61,7 @@ pub fn pm_ctx(here: &Path, backend: &dyn Backend) -> Ctx {
         now,
         game_running: backend.game_probe(),
         trust: backend.trust(),
-        host: Host {
-            api_major: HOST_API.0,
-            api_minor: HOST_API.1,
-            sdk: Version::parse(HOST_SDK).expect("HOST_SDK is a version"),
-        },
+        host: Host::pinned(),
         fault: Fault::None,
     }
 }

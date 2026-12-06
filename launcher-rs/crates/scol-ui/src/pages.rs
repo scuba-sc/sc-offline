@@ -415,7 +415,7 @@ pub fn status_rows(a: &App) -> Vec<(String, String, Mark)> {
         (a.t("launcher.status.plugins"), plugins, good(s.plugins_on)),
         (
             a.t("launcher.ui.home.sdk"),
-            crate::catalogue::HOST_SDK.to_string(),
+            scol_contract::pinned_core::sdk(),
             Mark::Plain,
         ),
     ]);

@@ -200,6 +200,7 @@ Under Wine none of the PC changes run; `sc-offline.sh` handles the hosts file th
 
 - **The game crashes during startup on an NVIDIA GPU.** Turn off **Smooth Motion** for Star Citizen in the NVIDIA App, then start the game again.
 - **The new launcher does not start or a step fails.** Use `sc-offline-classic.exe` ([how](#the-classic-launcher)).
+- **The launcher window stays white or black.** The window draws with Direct3D 12 or Vulkan (wgpu) and falls back to OpenGL. To try one renderer, start it from PowerShell in the sc-offline folder: `$env:SC_OFFLINE_RENDERER = 'glow'; .\sc-offline.exe --window` (or `'wgpu'`). Every command also works without the window, for example `.\sc-offline.exe play`.
 - **A PC change is left over after a crash.** Run **Repair** in the window, or `sc-offline.exe uninstall` ([PC changes](#pc-changes)).
 
 ## `sc-offline.ini`

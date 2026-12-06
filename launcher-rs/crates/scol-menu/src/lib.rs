@@ -281,31 +281,38 @@ fn run_window(config: Config, shared: Arc<Shared>) -> Result<(), String> {
     if !test {
         viewport = viewport.with_always_on_top();
     }
-    let mut options = eframe::NativeOptions {
-        viewport,
-        run_and_return: true,
-        ..Default::default()
+    let options = || {
+        let mut options = eframe::NativeOptions {
+            viewport: viewport.clone(),
+            run_and_return: true,
+            ..Default::default()
+        };
+        options.event_loop_builder = Some(Box::new(|b| {
+            use winit::platform::windows::EventLoopBuilderExtWindows;
+            // The menu runs on its own thread, and it leaves the game's DPI awareness alone.
+            b.with_any_thread(true);
+            b.with_dpi_aware(false);
+        }));
+        options
     };
-    options.event_loop_builder = Some(Box::new(|b| {
-        use winit::platform::windows::EventLoopBuilderExtWindows;
-        // The menu runs on its own thread, and it leaves the game's DPI awareness alone.
-        b.with_any_thread(true);
-        b.with_dpi_aware(false);
-    }));
-    let sh = shared.clone();
-    eframe::run_native(
-        "scol-menu",
-        options,
+    // The config moves into the window of the renderer that starts. A renderer that fails before
+    // that leaves it here for the next one.
+    let held = std::cell::RefCell::new(Some(config));
+    scol_render::run("scol-menu", &scol_render::order_from_env(), options, || {
+        let (sh, held) = (shared.clone(), &held);
         Box::new(move |cc| {
+            let config = held
+                .borrow_mut()
+                .take()
+                .ok_or("the menu window was already opened once")?;
             theme::load_fonts(&cc.egui_ctx)?;
             theme::apply(&cc.egui_ctx);
             if let Ok(mut c) = sh.ctx.lock() {
                 *c = Some(cc.egui_ctx.clone());
             }
             Ok(Box::new(app::App::new(config, sh.clone())))
-        }),
-    )
-    .map_err(|e| e.to_string())
+        })
+    })
 }
 
 #[cfg(windows)]

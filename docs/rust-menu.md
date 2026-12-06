@@ -144,7 +144,7 @@ The maintainer's list for the first run, each recorded as pass, fail or not run 
 
 - Rust scope: the menu is Rust, the host stays C++. The menu reads panels through a new C interface in sco-core, so no C++ type crosses.
 - In-process DLL (shape A), not a separate process. It matches what the ImGui menu already does (own thread and window inside the game), adds no second wire format and no second executable. Reconsider only if an in-game run shows a conflict with the game or overlays, an uncontainable fault, or too much `unsafe`.
-- The renderer is eframe with glow, from the launcher spike, not a custom Direct3D 11 painter. The window sets no process DPI awareness.
+- The renderer is eframe, not a custom Direct3D 11 painter. It draws with wgpu first and OpenGL (glow) as the fallback, chosen by `scol-render` as for the launcher window. The window sets no process DPI awareness.
 - Two host DLLs, chosen by the launcher from `menu`. The configuration that ran in game is the default, and the Rust menu cannot change it. Switching takes effect on the next Play.
 - `menu` defaults to `imgui`. It changes only after the maintainer records an in-game run.
 - The interface is a host-source seam (`core-source` profile, outside the SDK catalogue), not offered to plugins. A plugin that could read it could read other plugins' panels and inject clicks.
