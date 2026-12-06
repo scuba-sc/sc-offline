@@ -1,32 +1,42 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #ifdef BUILD_WITNESS_MODULE
 #include <windows.h>
+#include <cstddef>
 
 namespace {
-int attaches = 0, starts = 0, ticks = 0, stops = 0;
-bool running = false;
+bool started = false, running = false;
+
+// This is an inert test DLL. DllMain uses only Kernel32 file operations on
+// the precreated receipt in its private child working directory.
+template <std::size_t Size>
+bool Record(const char (&event)[Size]) {
+    const HANDLE receipt = CreateFileW(L"dll-events.txt", FILE_APPEND_DATA, FILE_SHARE_READ,
+                                       nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (receipt == INVALID_HANDLE_VALUE) return false;
+    constexpr auto length = static_cast<DWORD>(Size - 1);
+    DWORD written = 0;
+    const bool ok = WriteFile(receipt, event, length, &written, nullptr) && written == length;
+    CloseHandle(receipt);
+    return ok;
+}
 }
 
 BOOL WINAPI DllMain(HINSTANCE, DWORD reason, LPVOID) {
-    if (reason == DLL_PROCESS_ATTACH) ++attaches;
-    return TRUE;
+    return reason != DLL_PROCESS_ATTACH || Record("attach\n");
 }
 
-extern "C" __declspec(dllexport) int fixture_counts() {
-    return 1000 * attaches + 100 * starts + 10 * ticks + stops;
-}
 extern "C" __declspec(dllexport) int fixture_start() {
-    if (running || starts) return 0;
-    running = true;
-    return ++starts;
+    if (started || !Record("start\n")) return 0;
+    started = running = true;
+    return 1;
 }
 extern "C" __declspec(dllexport) int fixture_tick() {
-    return running ? ++ticks : 0;
+    return running && Record("turn\n");
 }
 extern "C" __declspec(dllexport) int fixture_stop() {
-    if (!running) return 0;
+    if (!running || !Record("stop\n")) return 0;
     running = false;
-    return ++stops;
+    return 1;
 }
 #else
 #include "admission_evidence.h"

@@ -54,9 +54,9 @@ def child(root, witness, expected_digest, scenario):
 
     module = None
     if request["selected"]:
-        emit("install-attempt")
+        with Path("loader-events.txt").open("a", encoding="ascii") as receipt:
+            receipt.write("install-attempt\n")
         module = ctypes.WinDLL(str(module_path))
-        emit(f"attach-and-callback-counts {module.fixture_counts()}")
         if module.fixture_start() != 1:
             return 27
     emit(f"running {request['profile']} {request['state']} mapped={int(bool(is_mapped(str(module_path))))}")
@@ -65,7 +65,6 @@ def child(root, witness, expected_digest, scenario):
     if module is not None:
         if module.fixture_tick() != 1 or module.fixture_stop() != 1:
             return 29
-        emit(f"attach-and-callback-counts {module.fixture_counts()}")
         if not request["retain"]:
             _ctypes.FreeLibrary(module._handle)
     emit(f"stopped mapped={int(bool(is_mapped(str(module_path))))}")
@@ -110,11 +109,16 @@ class HostFeasibility(unittest.TestCase):
     def set_selection(self, profile, state, *, selected, retain=False):
         self.request.write_text(json.dumps(dict(profile=profile, state=state, selected=selected, retain=retain)), encoding="ascii")
 
-    def exercise(self, scenario, code, *, ready=None):
+    def exercise(self, scenario, code, *, ready=None, selected=False):
+        run = Path(self.enterContext(tempfile.TemporaryDirectory(dir=self.root)))
+        loader_receipt = run / "loader-events.txt"
+        dll_receipt = run / "dll-events.txt"
+        for receipt in (loader_receipt, dll_receipt):
+            receipt.touch(exist_ok=False)
         with subprocess.Popen(
             [sys.executable, "-I", "-B", str(Path(__file__).resolve()), str(self.root),
              str(self.witness), self.module_digest, scenario],
-            cwd=self.root, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+            cwd=run, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
         ) as proc:
             events = []
             received = Queue()
@@ -143,6 +147,12 @@ class HostFeasibility(unittest.TestCase):
                 reader.join(timeout=TIMEOUT)
             if ready is not None:
                 self.assertIn(ready, events)
+            # Read both observers after process exit. An attach/unload before a
+            # refusal leaves a DLL-owned record even if no handle remains.
+            self.assertEqual(loader_receipt.read_text(encoding="ascii").splitlines(),
+                             ["install-attempt"] if selected else [])
+            self.assertEqual(dll_receipt.read_text(encoding="ascii").splitlines(),
+                             ["attach", "start", "turn", "stop"] if selected else [])
             return events
 
     def test_unsupported_native_start(self):
@@ -192,10 +202,8 @@ class HostFeasibility(unittest.TestCase):
             with self.subTest(retain=retain):
                 self.set_selection("optional", "new", selected=True, retain=retain)
                 ready = "running optional new mapped=1"
-                self.assertEqual(self.exercise("clear", 0, ready=ready), [
-                    "child-started", "clear clear clear clear", "install-attempt",
-                    "attach-and-callback-counts 1000", ready,
-                    "attach-and-callback-counts 1111", f"stopped mapped={int(retain)}",
+                self.assertEqual(self.exercise("clear", 0, ready=ready, selected=True), [
+                    "child-started", "clear clear clear clear", ready, f"stopped mapped={int(retain)}",
                 ])
 
 
