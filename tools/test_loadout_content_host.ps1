@@ -25,11 +25,11 @@ Run-Checked python @((Join-Path $CoreSourceDir 'sdk/package.py'), '--development
 $sdkStem = "sco-sdk-$version"
 Expand-Archive -LiteralPath (Join-Path $assets "$sdkStem.zip") -DestinationPath (Join-Path $run 'sdk')
 $include = Join-Path $run "sdk/$sdkStem/include"
-$generator = @('-G', $Generator, '-A', 'x64')
-if ($GeneratorInstance) { $generator += "-DCMAKE_GENERATOR_INSTANCE=$GeneratorInstance" }
-Run-Checked $CMakeExe (@('-S', (Join-Path $repo 'plugins/loadout'), '-B', $moduleBuild) + $generator + @("-DSCO_SDK_INCLUDE_DIR=$include"))
+$generatorArgs = @('-G', $Generator, '-A', 'x64')
+if ($GeneratorInstance) { $generatorArgs += "-DCMAKE_GENERATOR_INSTANCE=$GeneratorInstance" }
+Run-Checked $CMakeExe (@('-S', (Join-Path $repo 'plugins/loadout'), '-B', $moduleBuild) + $generatorArgs + @("-DSCO_SDK_INCLUDE_DIR=$include"))
 Run-Checked $CMakeExe @('--build', $moduleBuild, '--config', 'Release', '--target', 'sc-offline-loadout', '--parallel')
 if (-not (Test-Path -LiteralPath $module -PathType Leaf)) { throw 'Loadout module was not produced' }
-Run-Checked $CMakeExe (@('-S', $repo, '-B', $hostBuild) + $generator + @("-DSCO_CORE_DIR=$CoreSourceDir", '-DSCO_LOADOUT_CONTENT_HOST_TEST=ON', "-DSCO_LOADOUT_TEST_MODULE=$module", "-DSCO_LOADOUT_TEST_ROOT=$(Join-Path $run 'fixture')"))
+Run-Checked $CMakeExe (@('-S', $repo, '-B', $hostBuild) + $generatorArgs + @("-DSCO_CORE_DIR=$CoreSourceDir", '-DSCO_LOADOUT_CONTENT_HOST_TEST=ON', "-DSCO_LOADOUT_TEST_MODULE=$module", "-DSCO_LOADOUT_TEST_ROOT=$(Join-Path $run 'fixture')"))
 Run-Checked $CMakeExe @('--build', $hostBuild, '--config', 'Release', '--target', 'loadout_content_host_test', '--parallel')
 Run-Checked $ctest @('--test-dir', $hostBuild, '-C', 'Release', '-R', '^loadout-content-real-core-host$', '--output-on-failure')
