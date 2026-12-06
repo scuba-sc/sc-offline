@@ -1072,6 +1072,8 @@ jobs:
           persist-credentials: false
           # tools/check_package_tree.py reads the creative plugin's commands from external/sc-creative.
           submodules: true
+      - name: Check source provenance before packaging
+        run: python3 tools/ip_audit.py repo
       # The tag is the version: v<SCO_VERSION> (v0.8.0-rc.1 for SCO_VERSION 0.8.0-rc.1), and the Rust
       # workspace carries the same version. tools/package_release.py refuses a different tag too; this stops
       # the job before the package is built.
