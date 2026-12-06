@@ -35,6 +35,33 @@ def proof_module(feature):
 
 
 class GeneratorSelection(unittest.TestCase):
+    def test_linux_loadout_sanitizer_uses_selected_clang_runtime(self):
+        import check_inspector_sdk as module
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            compiler = root / 'build/CMakeFiles/3.31/CMakeCXXCompiler.cmake'
+            compiler.parent.mkdir(parents=True)
+            compiler.write_text('set(CMAKE_CXX_COMPILER "/fixture/clang++")\n'
+                                'set(CMAKE_CXX_COMPILER_ID "Clang")\n')
+            runtime = root / 'runtime with spaces/libclang_rt.asan-x86_64.so'
+            runtime.parent.mkdir()
+            runtime.touch()
+            with patch.object(module.sys, 'platform', 'linux'), \
+                 patch.object(module.os, 'uname', return_value=SimpleNamespace(machine='x86_64'), create=True), \
+                 patch.object(module, 'run', return_value=SimpleNamespace(stdout=str(runtime))) as run:
+                flags = module.linux_clang_sanitizer_options(root / 'build', root)
+                self.assertIn('-DCMAKE_MODULE_LINKER_FLAGS=-shared-libasan', flags)
+                self.assertIn('-DCMAKE_BUILD_RPATH=' + str(runtime.parent), flags)
+                run.assert_called_once_with(['/fixture/clang++', '-print-file-name=' + runtime.name], root)
+                runtime.unlink()
+                with self.assertRaisesRegex(RuntimeError, 'runtime is unavailable'):
+                    module.linux_clang_sanitizer_options(root / 'build', root)
+            compiler.write_text('set(CMAKE_CXX_COMPILER "/fixture/g++")\n'
+                                'set(CMAKE_CXX_COMPILER_ID "GNU")\n')
+            with patch.object(module.sys, 'platform', 'linux'), patch.object(module, 'run') as run:
+                self.assertEqual(module.linux_clang_sanitizer_options(root / 'build', root), [])
+                run.assert_not_called()
+
     def test_posix_dependency_trace_flag_is_compiler_specific(self):
         from check_inspector_sdk import posix_dependency_trace_flags
         self.assertEqual(posix_dependency_trace_flags('Debian clang version 19.1.7'), [])
@@ -82,6 +109,48 @@ class GeneratorSelection(unittest.TestCase):
                     self.assertEqual(command[command.index('-G') + 1], expected)
                     self.assertEqual(command[command.index('-A') + 1], 'x64')
 
+    def test_npc_configure_passes_verified_sdk_identity(self):
+        for candidate in (False, True):
+            with self.subTest(candidate=candidate), tempfile.TemporaryDirectory() as temp:
+                module = proof_module('npc')
+                root = Path(temp)
+                archive = root / 'sdk.zip'
+                argv = ['--archive', str(archive), '--sums', str(root / 'SHA256SUMS'),
+                        '--work', str(root / 'proof')]
+                digest = 'a' * 64
+                if candidate:
+                    argv += ['--candidate', '--sdk-version', '2.4.1-dev.1', '--sdk-sha256', digest,
+                             '--archive-sha256', digest, '--sdk-source', 'b' * 40, '--sdk-profile', 'legacy']
+                args = module.parse_args(argv)
+                with patch.object(module, 'verify_extract', return_value=(root / 'sdk', set())) as verify, \
+                     patch.object(module, 'run', side_effect=first_configure), \
+                     self.assertRaises(Configured) as caught:
+                    module.main(args)
+                command = caught.exception.command
+                self.assertIn('-DSCO_SDK_VERSION=' + args.sdk_version, command)
+                self.assertIn('-DSCO_SDK_SHA256=' + args.sdk_sha256, command)
+                self.assertIn('-DSCO_SDK_ARCHIVE=' + str(archive.resolve()), command)
+                self.assertEqual(verify.call_count, 1)
+
+    def test_loadout_isolated_copy_contains_only_needed_shared_picker(self):
+        with tempfile.TemporaryDirectory() as temp:
+            module = proof_module('loadout')
+            root = Path(temp)
+            args = module.parse_args(['--archive', str(root / 'sdk.zip'),
+                                      '--sums', str(root / 'SHA256SUMS'), '--work', str(root / 'proof')])
+            with patch.object(module, 'verify_extract', return_value=(root / 'sdk', set())), \
+                 patch.object(module, 'run', side_effect=first_configure), \
+                 self.assertRaises(Configured):
+                module.main(args)
+            source = root / 'proof/source'
+            picker = source / 'plugins/picker.h'
+            self.assertEqual(picker.read_bytes(), (TOOLS.parent / 'plugins/picker.h').read_bytes())
+            from check_inspector_sdk import own_source
+            self.assertTrue(own_source(picker, source, 'loadout', ()))
+            unrelated = source / 'plugins/unrelated.h'
+            unrelated.write_text('// not allowed\n')
+            self.assertFalse(own_source(unrelated, source, 'loadout', ()))
+
     @unittest.skipUnless(shutil.which('cmake'), 'CMake required for configure refusal')
     def test_missing_snapshot_contract_refuses_configure_before_build(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -91,8 +160,13 @@ class GeneratorSelection(unittest.TestCase):
             (sdk / 'SHA256SUMS').write_text('')
             for name in ('sco_api.h', 'sc_actors.h', 'sc_entities.h', 'sc_spatial.h'):
                 (sdk / 'include' / name).write_text('// synthetic header fixture\n')
+            archive = root / 'sco-sdk-2.4.1-dev.1.zip'
+            archive.write_bytes(b'synthetic archive for configure guard')
+            digest = hashlib.sha256(archive.read_bytes()).hexdigest()
             configured = subprocess.run(['cmake', '-S', str(TOOLS.parent / 'plugins'), '-B', str(root / 'build'),
                                          '-DSCO_SDK_INCLUDE_DIR=' + str(sdk / 'include'),
+                                         '-DSCO_SDK_VERSION=2.4.1-dev.1', '-DSCO_SDK_SHA256=' + digest,
+                                         '-DSCO_SDK_ARCHIVE=' + str(archive),
                                          '-DSCO_ADDITIONAL_FEATURES=OFF'], capture_output=True, text=True, timeout=60)
             self.assertNotEqual(configured.returncode, 0)
             self.assertIn('SDK public header missing: sc_actor_stats.h', configured.stdout + configured.stderr)
@@ -117,9 +191,9 @@ class GeneratorSelection(unittest.TestCase):
         def args(**kw):
             values = dict(sdk_version=SDK_VERSION, sdk_sha256=SDK_SHA256, archive_sha256=None, candidate=False, sdk_source=None, sdk_profile=None)
             values.update(kw); return SimpleNamespace(**values)
-        self.assertEqual(explicit_preflight_pin(args()), ('sco-sdk-2.4.0', SDK_SHA256))
+        self.assertEqual(explicit_preflight_pin(args()), ('sco-sdk-2.4.1', SDK_SHA256))
         digest = '1' * 64
-        self.assertEqual(explicit_preflight_pin(args(candidate=True, sdk_sha256=digest, archive_sha256=digest, sdk_source='a' * 40, sdk_profile='legacy')), ('sco-sdk-2.4.0', digest, 'a' * 40, 'legacy'))
+        self.assertEqual(explicit_preflight_pin(args(candidate=True, sdk_sha256=digest, archive_sha256=digest, sdk_source='a' * 40, sdk_profile='legacy')), ('sco-sdk-2.4.1', digest, 'a' * 40, 'legacy'))
         for invalid in (args(sdk_sha256=digest), args(archive_sha256=digest),
                         args(candidate=True, sdk_sha256=digest),
                         args(candidate=True, sdk_sha256=digest, archive_sha256='2' * 64),
@@ -129,7 +203,7 @@ class GeneratorSelection(unittest.TestCase):
     def test_build_contracts_preflight_rejects_mismatched_archive(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            archive = root / 'sco-sdk-2.4.0.zip'; archive.write_bytes(b'not matching')
+            archive = root / 'sco-sdk-2.4.1.zip'; archive.write_bytes(b'not matching')
             sums = root / 'SHA256SUMS'; sums.write_text('0' * 64 + '  ' + archive.name + '\n')
             for tool in ('check_build_sdk.py', 'contracts_sdk_check.py'):
                 work = root / (tool + '.work')
@@ -148,7 +222,7 @@ class GeneratorSelection(unittest.TestCase):
             (['--archive-sha256', '0' * 64], '--archive-sha256 requires --candidate'),
             (['--candidate', '--sdk-sha256', '0' * 64], '--candidate requires matching'),
             (['--candidate', '--sdk-sha256', '0' * 64, '--archive-sha256', '1' * 64], '--candidate requires matching'),
-            (['--candidate', '--archive-sha256', '0df4995624e9b094d24e9c5534b1ea7357f517c83a0a8c8ed6ad7d4d475afcbc'], '--candidate must select a non-default'),
+            (['--candidate', '--archive-sha256', '7d17e8671a45129a74b129b4620899ba999d7be783785baa69a8e985a43cb0fd'], '--candidate must select a non-default'),
             (['--candidate', '--sdk-sha256', '0' * 64, '--archive-sha256', '0' * 64], '--candidate requires full lowercase --sdk-source'),
             (['--candidate', '--sdk-sha256', '0' * 64, '--archive-sha256', '0' * 64, '--sdk-source', 'a' * 40], '--candidate requires --sdk-profile legacy'),
             (['--candidate', '--sdk-sha256', '0' * 64, '--archive-sha256', '0' * 64, '--sdk-source', 'a' * 40, '--sdk-profile', 'core'], '--candidate requires --sdk-profile legacy'),
@@ -169,11 +243,11 @@ class GeneratorSelection(unittest.TestCase):
             (['--archive-sha256', '0' * 64], '--archive-sha256 requires --candidate'),
             (['--candidate', '--sdk-sha256', '0' * 64], '--candidate requires matching'),
             (['--candidate', '--sdk-sha256', '0' * 64, '--archive-sha256', '1' * 64], '--candidate requires matching'),
-            (['--candidate', '--archive-sha256', '0df4995624e9b094d24e9c5534b1ea7357f517c83a0a8c8ed6ad7d4d475afcbc'], '--candidate must select a non-default'),
+            (['--candidate', '--archive-sha256', '7d17e8671a45129a74b129b4620899ba999d7be783785baa69a8e985a43cb0fd'], '--candidate must select a non-default'),
             (['--candidate', '--sdk-sha256', '0' * 64, '--archive-sha256', '0' * 64], '--candidate requires full lowercase --sdk-source'),
             (['--candidate', '--sdk-sha256', '0' * 64, '--archive-sha256', '0' * 64, '--sdk-source', 'a' * 40], '--candidate requires --sdk-profile legacy'),
         ]
-        for feature in ('quantum', 'teleport', 'npc', 'loadout', 'creative', 'discord', 'crew', 'mining'):
+        for feature in ('quantum', 'teleport', 'npc', 'loadout', 'discord', 'crew', 'mining'):
             for extra, message in cases:
                 with self.subTest(feature=feature, extra=extra), tempfile.TemporaryDirectory() as temp:
                     work = Path(temp) / 'proof'
@@ -204,7 +278,7 @@ class GeneratorSelection(unittest.TestCase):
 
     def test_other_consumers_default_to_published_stable_verifier(self):
         from check_inspector_sdk import SDK_ROOT, SDK_VERSION, SDK_SHA256
-        for feature in ('npc', 'loadout', 'creative', 'discord', 'crew', 'mining'):
+        for feature in ('npc', 'loadout', 'discord', 'crew', 'mining'):
             with self.subTest(feature=feature), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
                 module = proof_module(feature)
@@ -219,9 +293,9 @@ class GeneratorSelection(unittest.TestCase):
     def test_travel_preflight_rejects_archive_digest_mismatch(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            archive = root / 'sco-sdk-2.4.0.zip'; archive.write_bytes(b'not matching')
+            archive = root / 'sco-sdk-2.4.1.zip'; archive.write_bytes(b'not matching')
             sums = root / 'SHA256SUMS'; sums.write_text('0' * 64 + '  ' + archive.name + '\n')
-            for feature in ('quantum', 'teleport', 'npc', 'loadout', 'creative', 'discord', 'crew', 'mining'):
+            for feature in ('quantum', 'teleport', 'npc', 'loadout', 'discord', 'crew', 'mining'):
                 work = root / feature
                 result = subprocess.run([sys.executable, str(TOOLS / ('check_' + feature + '_sdk.py')),
                     '--archive', str(archive), '--sums', str(sums), '--work', str(work), '--candidate',
@@ -290,8 +364,8 @@ class GeneratorSelection(unittest.TestCase):
     def test_inspector_defaults_keep_published_stable_identity(self):
         module = proof_module('inspector')
         args = module.parse_args(['--archive', 'sdk.zip', '--sums', 'SHA256SUMS', '--work', 'proof'])
-        self.assertEqual(args.sdk_version, '2.4.0')
-        self.assertEqual(args.sdk_sha256, '0df4995624e9b094d24e9c5534b1ea7357f517c83a0a8c8ed6ad7d4d475afcbc')
+        self.assertEqual(args.sdk_version, '2.4.1')
+        self.assertEqual(args.sdk_sha256, '7d17e8671a45129a74b129b4620899ba999d7be783785baa69a8e985a43cb0fd')
         self.assertFalse(args.candidate)
 
 

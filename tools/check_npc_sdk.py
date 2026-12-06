@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Build/check/install NPC from published stable SDK 2.4.0 or an explicitly locked development SDK.
+"""Build/check/install NPC from published stable SDK 2.4.1 or an explicitly locked development SDK.
 
 Uses the inspector proof's archive and compiler-boundary checks (step 1B).
 Windows emits the release DLL; POSIX additionally runs source-mutation controls.
@@ -13,7 +13,7 @@ import shutil
 import sys
 
 sys.dont_write_bytecode = True
-from check_inspector_sdk import (SDK_VERSION, SDK_SHA256, contained, explicit_preflight_pin,
+from check_inspector_sdk import (add_windows_toolchain_options, windows_cmake_args, SDK_VERSION, SDK_SHA256, contained, explicit_preflight_pin,
                                  run, trace_posix, trace_windows, verify_extract)
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -35,14 +35,16 @@ def main(args):
     for feature in ('npc', 'inspector'):
         shutil.copytree(ROOT / 'plugins' / feature, source / 'plugins' / feature)
     (source / 'tools').mkdir()
-    for name in ('inspector_test.cpp', 'npc_workflow_test.cpp', 'workflow_module.h'):
+    for name in ('inspector_test.cpp', 'npc_workflow_test.cpp', 'workflow_module.h', 'panel_dump.h'):
         shutil.copy2(ROOT / 'tools' / name, source / 'tools' / name)
     build = work / 'plugin-build'
     configure = ['cmake', '-S', source / 'plugins', '-B', build,
                  '-DSCO_SDK_INCLUDE_DIR=' + str(sdk / 'include'), '-DSCO_WORKFLOW_TESTS=ON',
+                 '-DSCO_SDK_VERSION=' + args.sdk_version, '-DSCO_SDK_SHA256=' + args.sdk_sha256,
+                 '-DSCO_SDK_ARCHIVE=' + str(args.archive.resolve()),
                  '-DSCO_ADDITIONAL_FEATURES=OFF',
                  '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON', '-DSCO_NPC_DEPENDENCY_TRACE=ON']
-    configure += (['-G', args.generator, '-A', 'x64'] if os.name == 'nt'
+    configure += (windows_cmake_args(args) if os.name == 'nt'
                   else ['-G', 'Unix Makefiles'])
     run(configure, work)
     run(['cmake', '--build', build, '--config', 'Release', '--target',
@@ -66,7 +68,7 @@ def main(args):
     checker_build = work / 'checker-build'
     configure = ['cmake', '-S', sdk, '-B', checker_build]
     if os.name == 'nt':
-        configure += ['-G', args.generator, '-A', 'x64']
+        configure += windows_cmake_args(args)
     run(configure, work)
     run(['cmake', '--build', checker_build, '--config', 'Release', '--target', 'sco-plugin-check'], work)
     checker = checker_build / ('Release/sco-plugin-check.exe' if os.name == 'nt' else 'sco-plugin-check')
@@ -128,6 +130,7 @@ def parse_args(argv=None):
     parser.add_argument('--sdk-profile', help='Candidate SDK profile (legacy)')
     parser.add_argument('--generator', default='Visual Studio 18 2026',
                         help='CMake generator for Windows (default: Visual Studio 18 2026)')
+    add_windows_toolchain_options(parser)
     return parser.parse_args(argv)
 
 

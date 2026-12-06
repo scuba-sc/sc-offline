@@ -8,6 +8,9 @@
 #include "menu_ui.h"
 #include "menu_window.h"
 #include "menu_frame_protocol.h"
+#include "menu_callback_admission.h"
+#include "menu_worker.h"
+#include "menu_shell.h"
 #include "common.h"
 #include "version.h"
 #include <atomic>
@@ -18,6 +21,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstring>
+#include "sco/caps.h"
 #include "sco/ui.h"
 #ifdef SCO_HOST_MENU_CLIENT
 #include "menu_widgets.h"
@@ -25,7 +29,15 @@
 #include "sco/plugins.h"
 static sc_offline::menu_sdk::Client g_widgetMenu;
 static std::atomic<bool> g_imguiUsable{false};
-sco::app::HostMenuClient MenuHostDescriptor() { return g_widgetMenu.Descriptor(); }
+#include "menu_rust.h"   // defines SCO_MENU_RUST only when the Core in use has sco/widgets_view.h
+sco::app::HostMenuClient MenuHostDescriptor() {
+#ifdef SCO_MENU_RUST
+    // Opt-in Rust menu (SC_OFFLINE_MENU=rust); returns the descriptor unchanged for the ImGui default.
+    return sc_offline::menu_rust::Wrap(g_widgetMenu.Descriptor());
+#else
+    return g_widgetMenu.Descriptor();
+#endif
+}
 #endif
 #ifdef SCO_WIDGETS_HOST_RENDERER
 #include "sco/widgets.h"
@@ -51,8 +63,31 @@ static IDXGISwapChain*         g_swap;
 static ID3D11RenderTargetView* g_rtv;
 static UINT                    g_resizeW, g_resizeH;
 
+// The actual menu worker's control state. Never destroyed on DLL detach: after
+// exposure, code and renderer/client backing remain owned through process exit.
+static SRWLOCK g_workerLock = SRWLOCK_INIT;
+static HANDLE g_workerThread = nullptr;
+static HMODULE g_workerModule = nullptr;
+static DWORD g_workerControlThread = 0, g_workerThreadId = 0, g_gameThreadId = 0;
+static bool g_workerAttempted = false, g_workerJoined = false;
+static std::atomic<bool> g_workerStop{false};
+static sc_offline::menu_lifetime::CallbackAdmission g_frameAdmission;
+static std::atomic<bool> g_windowCallbacksClosed{false};
+
+class WorkerControlLock final {
+public:
+    WorkerControlLock() noexcept : held_(TryAcquireSRWLockExclusive(&g_workerLock) != FALSE) {}
+    ~WorkerControlLock() { if (held_) ReleaseSRWLockExclusive(&g_workerLock); }
+    explicit operator bool() const noexcept { return held_; }
+    WorkerControlLock(const WorkerControlLock&) = delete;
+    WorkerControlLock& operator=(const WorkerControlLock&) = delete;
+private:
+    bool held_;
+};
+
 namespace Window = sc_offline::menu_window;
-static Window::Size g_menuSize;
+static Window::EscapeInput g_escapeInput;
+static Window::Size g_menuSize;   // outer size at 96 dpi (menu_window.h); not the live window's pixels
 static char g_menuSizePath[MAX_PATH];
 static bool g_clipped = false;
 static RECT g_clipRect = {};
@@ -73,16 +108,51 @@ static RECT MenuWorkArea(HWND window) {
     return work;
 }
 
+// The scale the window's own coordinates are in (96 when the thread is not DPI aware).
+static int MenuDpi(HWND window) {
+    const UINT dpi = GetDpiForWindow(window);
+    return dpi ? static_cast<int>(dpi) : Window::kBaseDpi;
+}
+
+// `size` is an outer size in the pixels of `monitorWindow`.
 static RECT FitMenu(Window::Size size, int x, int y, HWND monitorWindow) {
     const RECT work = MenuWorkArea(monitorWindow);
-    const auto fit = Window::Fit(size, x, y, MenuBounds(work));
+    const auto fit = Window::Fit(size, x, y, MenuBounds(work), MenuDpi(monitorWindow));
     return {fit.left, fit.top, fit.right, fit.bottom};
+}
+
+// The outer size the last restore applied. A resize that ends at this size changed nothing the user
+// asked for (a pure move also ends with WM_EXITSIZEMOVE), so it must not overwrite the saved size.
+static Window::Size g_appliedOuter = {0, 0};
+
+// The saved size, as an outer size for the monitor `monitorWindow` is on.
+static RECT RestoreMenu(int x, int y, HWND monitorWindow) {
+    const RECT work = MenuWorkArea(monitorWindow);
+    const int dpi = MenuDpi(monitorWindow);
+    const RECT fit = FitMenu(Window::Restore(g_menuSize, dpi, MenuBounds(work)), x, y, monitorWindow);
+    g_appliedOuter = MenuSize(fit);
+    Log("[menu] size restore: saved %dx%d (96 dpi) -> outer %dx%d at %d dpi, work area %ldx%ld",
+        g_menuSize.width, g_menuSize.height, g_appliedOuter.width, g_appliedOuter.height, dpi,
+        work.right - work.left, work.bottom - work.top);
+    return fit;
 }
 
 static void RememberMenuSize(HWND window) {
     RECT rect{};
-    if (!GetWindowRect(window, &rect)) return;
-    g_menuSize = MenuSize(rect);
+    if (!GetWindowRect(window, &rect)) return;   // outer rect, the same space SetWindowPos takes
+    const Window::Size outer = MenuSize(rect);
+    const RECT work = MenuWorkArea(window);
+    const int dpi = MenuDpi(window);
+    if (outer.width == g_appliedOuter.width && outer.height == g_appliedOuter.height) {
+        Log("[menu] size kept: outer %dx%d at %d dpi is what restore applied (a move, or no resize); saved stays %dx%d",
+            outer.width, outer.height, dpi, g_menuSize.width, g_menuSize.height);
+        return;
+    }
+    g_appliedOuter = outer;
+    g_menuSize = Window::Remember(outer, dpi, MenuBounds(work));
+    Log("[menu] size remember: outer %dx%d at %d dpi, work area %ldx%ld -> saved %dx%d (96 dpi)",
+        outer.width, outer.height, dpi, work.right - work.left, work.bottom - work.top,
+        g_menuSize.width, g_menuSize.height);
     if (g_menuSizePath[0] && !Window::Save(g_menuSizePath, g_menuSize))
         Log("[menu] couldn't save menu-window.ini; size will not persist");
 }
@@ -121,23 +191,44 @@ static bool CreateDevice() {
 }
 
 static bool GameThreadBuilding();
+static void ShowMenu(bool show);
 
 static LRESULT CALLBACK MenuWndProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
+    if (msg == WM_KILLFOCUS || msg == WM_CLOSE) g_escapeInput.Reset();
+    if ((msg == WM_CHAR || msg == WM_SYSCHAR) && g_escapeInput.Character(w == 0x1b)) return 0;
+    if ((msg == WM_KEYDOWN || msg == WM_KEYUP || msg == WM_SYSKEYDOWN || msg == WM_SYSKEYUP)
+        && g_escapeInput.Key(w == VK_ESCAPE, msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN,
+                             (static_cast<uintptr_t>(l) & (uintptr_t{1} << 30)) != 0,
+                             GetForegroundWindow() == h && IsWindowVisible(h),
+                             [] { ShowMenu(false); })) return 0;
     // A message sent to the window while the game thread builds a frame doesn't reach ImGui: the
     // game thread has it until the frame is built.
-    if (!GameThreadBuilding()
+    if (!g_windowCallbacksClosed.load() && !GameThreadBuilding()
 #ifdef SCO_HOST_MENU_CLIENT
         && g_imguiUsable.load()
 #endif
         && ImGui_ImplWin32_WndProcHandler(h, msg, w, l)) return 1;
     switch (msg) {
+    case WM_NCCALCSIZE:
+        // No system frame: the client area is the whole window, so Windows paints no accent sizing border.
+        if (w) return 0;
+        break;
+    case WM_NCHITTEST: {
+        RECT r = {};
+        GetWindowRect(h, &r);
+        const int edge = Window::ScaleDpi(Window::kEdgeBase, Window::kBaseDpi, MenuDpi(h));
+        const int hit = Window::HitTest(static_cast<int>(static_cast<short>(LOWORD(l))) - r.left,
+                                        static_cast<int>(static_cast<short>(HIWORD(l))) - r.top,
+                                        r.right - r.left, r.bottom - r.top, edge);
+        return hit == Window::kHitClient ? HTCLIENT : hit;
+    }
     case WM_GETMINMAXINFO: {
         const RECT work = MenuWorkArea(h);
-        const auto minimum = Window::Fit({Window::kMinWidth, Window::kMinHeight}, work.left, work.top,
-                                         MenuBounds(work));
+        const auto minimum = Window::Clamp({1, 1}, MenuBounds(work), MenuDpi(h));
+        const auto maximum = Window::Clamp({Window::kMaxDimension, Window::kMaxDimension}, MenuBounds(work), MenuDpi(h));
         auto* limits = reinterpret_cast<MINMAXINFO*>(l);
-        limits->ptMinTrackSize = {minimum.right - minimum.left, minimum.bottom - minimum.top};
-        limits->ptMaxTrackSize = {work.right - work.left, work.bottom - work.top};
+        limits->ptMinTrackSize = {minimum.width, minimum.height};
+        limits->ptMaxTrackSize = {maximum.width, maximum.height};
         return 0;
     }
     case WM_SIZING: {
@@ -186,10 +277,14 @@ static void KeepCursorInMenu() {
 }
 
 static void ShowMenu(bool show) {
+#ifdef SCO_MENU_RUST
+    sc_offline::menu_rust::NoteClassicWindow(show);
+#endif
+    if (!show) g_escapeInput.Reset();
     if (show) {
         RECT r = {};
         GetWindowRect(g_game, &r);
-        const RECT fit = FitMenu(g_menuSize, r.left + 60, r.top + 60, g_game);
+        const RECT fit = RestoreMenu(r.left + 60, r.top + 60, g_game);
         SetWindowPos(g_wnd, HWND_TOPMOST, fit.left, fit.top, fit.right - fit.left, fit.bottom - fit.top, SWP_SHOWWINDOW);
         SetForegroundWindow(g_wnd);
         SetCursorPos(fit.left + (fit.right - fit.left) / 2, fit.top + (fit.bottom - fit.top) / 2);
@@ -200,134 +295,6 @@ static void ShowMenu(bool show) {
         ShowWindow(g_wnd, SW_HIDE);
         SetForegroundWindow(g_game);
     }
-}
-
-static bool ContainsNoCase(const char* s, const char* needle, size_t n) {
-    for (; *s; ++s) {
-        size_t i = 0;
-        while (i < n && s[i] && tolower(static_cast<unsigned char>(s[i])) == tolower(static_cast<unsigned char>(needle[i]))) ++i;
-        if (i == n) return true;
-    }
-    return false;
-}
-
-bool MatchesFilter(const char* name, const char* filter) {
-    for (const char* p = filter; *p; ) {
-        p += strspn(p, " _");
-        const size_t n = strcspn(p, " _");
-        if (n && !ContainsNoCase(name, p, n)) return false;
-        p += n;
-    }
-    return true;
-}
-
-// =============================================================================================
-// Look: dark Tegridy green. Soil-green behind everything, leaf green only on things you click,
-// tractor yellow for warnings. An optional background image sits under a
-// green wash so text stays readable.
-// =============================================================================================
-
-static ImVec4 Hex(uint32_t rgb, float a = 1.0f) {
-    return ImVec4(((rgb >> 16) & 0xFF) / 255.0f, ((rgb >> 8) & 0xFF) / 255.0f, (rgb & 0xFF) / 255.0f, a);
-}
-
-static const ImVec4 kSoil      = Hex(0x0E1811);   // deepest green, under the image
-static const ImVec4 kPanel     = Hex(0x172A1B);   // inputs, lists, status strip
-static const ImVec4 kPanelUp   = Hex(0x1F3523);   // hover
-static const ImVec4 kLine      = Hex(0x2F4B32);   // dividers, scrollbars
-static const ImVec4 kText      = Hex(0xE6EFDD);
-const ImVec4 kMuted     = Hex(0x9FB59A);
-const ImVec4 kLeaf      = Hex(0x86C64B);   // accent
-const ImVec4 kLeafDeep  = Hex(0x3E6B27);
-
-constexpr float kBodySize    = 17.0f;
-constexpr float kHeadingSize = 20.0f;
-
-static void ApplyTheme() {
-    ImGuiStyle& st = ImGui::GetStyle();
-    st.WindowPadding = ImVec2(16, 12);
-    st.FramePadding = ImVec2(9, 5);
-    st.ItemSpacing = ImVec2(8, 7);
-    st.ItemInnerSpacing = ImVec2(6, 4);
-    st.CellPadding = ImVec2(8, 4);
-    st.ScrollbarSize = 11;
-    st.WindowRounding = 0;
-    st.ChildRounding = 4;
-    st.FrameRounding = 4;
-    st.PopupRounding = 4;
-    st.GrabRounding = 4;
-    st.TabRounding = 4;
-    st.ScrollbarRounding = 4;
-    st.WindowBorderSize = 0;
-    st.ChildBorderSize = 1;
-    st.FrameBorderSize = 0;
-    st.TabBorderSize = 0;
-    st.SeparatorTextBorderSize = 1;
-    st.SeparatorTextPadding = ImVec2(0, 6);
-    st.SeparatorTextAlign = ImVec2(0, 0.5f);
-
-    ImVec4* c = st.Colors;
-    c[ImGuiCol_Text]                 = kText;
-    c[ImGuiCol_TextDisabled]         = kMuted;
-    c[ImGuiCol_WindowBg]             = ImVec4(0, 0, 0, 0);          // the background is drawn underneath
-    c[ImGuiCol_ChildBg]              = ImVec4(0, 0, 0, 0);
-    c[ImGuiCol_PopupBg]              = Hex(0x132216, 0.98f);
-    c[ImGuiCol_Border]               = kLine;
-    c[ImGuiCol_BorderShadow]         = ImVec4(0, 0, 0, 0);
-    c[ImGuiCol_FrameBg]              = Hex(0x172A1B, 0.88f);
-    c[ImGuiCol_FrameBgHovered]       = Hex(0x1F3523, 0.95f);
-    c[ImGuiCol_FrameBgActive]        = Hex(0x26412A, 1.0f);
-    c[ImGuiCol_TitleBg]              = Hex(0x0B140D, 0.95f);
-    c[ImGuiCol_TitleBgActive]        = Hex(0x0B140D, 0.95f);
-    c[ImGuiCol_TitleBgCollapsed]     = Hex(0x0B140D, 0.95f);
-    c[ImGuiCol_ScrollbarBg]          = ImVec4(0, 0, 0, 0);
-    c[ImGuiCol_ScrollbarGrab]        = kLine;
-    c[ImGuiCol_ScrollbarGrabHovered] = Hex(0x3C5E3F);
-    c[ImGuiCol_ScrollbarGrabActive]  = kLeafDeep;
-    c[ImGuiCol_CheckMark]            = kLeaf;
-    c[ImGuiCol_SliderGrab]           = kLeafDeep;
-    c[ImGuiCol_SliderGrabActive]     = kLeaf;
-    c[ImGuiCol_Button]               = Hex(0x1F3523, 0.92f);
-    c[ImGuiCol_ButtonHovered]        = Hex(0x2A4730);
-    c[ImGuiCol_ButtonActive]         = kLeafDeep;
-    c[ImGuiCol_Header]               = Hex(0x3E6B27, 0.55f);
-    c[ImGuiCol_HeaderHovered]        = Hex(0x1F3523, 0.95f);
-    c[ImGuiCol_HeaderActive]         = kLeafDeep;
-    c[ImGuiCol_Separator]            = kLine;
-    c[ImGuiCol_SeparatorHovered]     = kLeafDeep;
-    c[ImGuiCol_SeparatorActive]      = kLeaf;
-    c[ImGuiCol_ResizeGrip]           = ImVec4(0, 0, 0, 0);
-    c[ImGuiCol_Tab]                  = Hex(0x0B140D, 0.70f);
-    c[ImGuiCol_TabHovered]           = kPanelUp;
-    c[ImGuiCol_TabSelected]          = Hex(0x172A1B, 0.95f);
-    c[ImGuiCol_TabSelectedOverline]  = kLeaf;
-    c[ImGuiCol_TabDimmed]            = Hex(0x0B140D, 0.70f);
-    c[ImGuiCol_TabDimmedSelected]    = Hex(0x172A1B, 0.95f);
-    c[ImGuiCol_TableHeaderBg]        = Hex(0x172A1B, 0.95f);
-    c[ImGuiCol_TableBorderStrong]    = kLine;
-    c[ImGuiCol_TableBorderLight]     = Hex(0x2F4B32, 0.6f);
-    c[ImGuiCol_TableRowBg]           = ImVec4(0, 0, 0, 0);
-    c[ImGuiCol_TableRowBgAlt]        = Hex(0x172A1B, 0.35f);
-    c[ImGuiCol_TextSelectedBg]       = Hex(0x3E6B27, 0.7f);
-    c[ImGuiCol_NavCursor]            = kLeaf;
-}
-
-// Bahnschrift (DIN-style, ships with Windows 10+), then Segoe UI, then ImGui's own font.
-static void LoadFonts() {
-    ImGuiIO& io = ImGui::GetIO();
-    char dir[MAX_PATH] = "C:\\Windows";
-    GetWindowsDirectoryA(dir, sizeof(dir));
-    static const char* const kFonts[] = { "bahnschrift.ttf", "segoeui.ttf" };
-    ImFont* font = nullptr;
-    for (const char* name : kFonts) {
-        char path[MAX_PATH];
-        snprintf(path, sizeof(path), "%s\\Fonts\\%s", dir, name);
-        if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) continue;
-        if ((font = io.Fonts->AddFontFromFileTTF(path, kBodySize)) != nullptr) break;
-    }
-    ImGuiStyle& st = ImGui::GetStyle();
-    st.FontSizeBase = font ? kBodySize : 13.0f;
-    st.FontScaleMain = font ? 1.0f : 1.3f;
 }
 
 // --- background image: data\menu_background.png / .jpg, decoded with Windows' own WIC ---------
@@ -421,54 +388,34 @@ static void DrawBackdrop() {
     dl->AddRectFilled(ImVec2(0, 0), size, ImGui::GetColorU32(ImVec4(kSoil.x, kSoil.y, kSoil.z, g_bgDarkness / 100.0f)));
 }
 
-// --- small building blocks ------------------------------------------------------------------
+// =============================================================================================
+// Pages: the open page and the developer switch
+// =============================================================================================
+//
+// Saved in menu-view.ini. The game thread changes them while it builds a frame; the menu thread
+// saves them after that frame is built and before it asks for the next one, so the two never touch
+// them at the same time (the frame protocol below).
 
-void SectionHeading(const char* title) {
-    ImGui::Dummy(ImVec2(0, 2));
-    ImGui::PushFont(nullptr, kHeadingSize);
-    ImGui::SeparatorText(title);
-    ImGui::PopFont();
+namespace Nav = sc_offline::menu_nav;
+static Nav::View g_view;
+static bool g_viewDirty = false;
+static char g_menuViewPath[MAX_PATH];
+
+static void SelectPage(const std::string& id) {
+    if (g_view.page == id) return;
+    g_view.page = id;
+    g_viewDirty = true;
 }
 
-void Hint(const char* text) {
-    ImGui::PushStyleColor(ImGuiCol_Text, kMuted);
-    ImGui::TextWrapped("%s", text);
-    ImGui::PopStyleColor();
-}
-
-bool PrimaryButton(const char* label, float height) {
-    ImGui::PushStyleColor(ImGuiCol_Button, kLeafDeep);
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, Hex(0x4F8732));
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, kLeaf);
-    const bool pressed = ImGui::Button(label, ImVec2(-1, height));
-    ImGui::PopStyleColor(3);
-    return pressed;
-}
-
-float Columns(int n) {
-    return (ImGui::GetContentRegionAvail().x - (n - 1) * ImGui::GetStyle().ItemSpacing.x) / n;
-}
-
-bool SearchBox(const char* id, const char* hint, char* buf, size_t n) {
-    ImGui::SetNextItemWidth(-1);
-    return ImGui::InputTextWithHint(id, hint, buf, n);
-}
-
-void PrettyBuildName(char* out, size_t n, const char* name) {
-    static const char* const kPrefixes[] = { "PlayerDeco_", "Turret_Automated_", "BaseBuilding_Interactables_", "BaseBuilding_",
-                                             "PU_Human_Enemy_GroundCombat_NPC_", "PU_Human-", "NPC_Archetypes-", "AIShip_CrewProfiles-" };
-    if (const char* slash = strrchr(name, '/')) name = slash + 1;
-    for (const char* p : kPrefixes)
-        if (_strnicmp(name, p, strlen(p)) == 0) { name += strlen(p); break; }
-    strncpy_s(out, n, name, _TRUNCATE);
-    if (char* ext = strstr(out, ".socpak")) *ext = 0;
-    if (char* guid = strstr(out, "_{")) {
-        char tag[8];
-        snprintf(tag, sizeof(tag), " (%.4s)", guid + 2);
-        *guid = 0;
-        strncat_s(out, n, tag, _TRUNCATE);
+static void DrawDeveloperSwitch() {
+    SectionHeading("Developer pages");
+    bool developer = g_view.developer;
+    if (ImGui::Checkbox("Show developer pages", &developer)) {
+        g_view.developer = developer;
+        g_viewDirty = true;
     }
-    for (char* c = out; *c; ++c) if (*c == '_' || *c == '-') *c = ' ';
+    Hint("Adds pages for testing and finding bugs, such as the Inspector. They show raw game data "
+         "and are not needed to play.");
 }
 
 // =============================================================================================
@@ -484,6 +431,7 @@ static void DrawMenuTab() {
     } else {
         Hint("Menu settings are unavailable.");
     }
+    DrawDeveloperSwitch();
 #else
     SectionHeading("Background");
     if (g_bgSrv) {
@@ -503,8 +451,11 @@ static void DrawMenuTab() {
         ImGui::TextWrapped("%s", g_bgPath[0] ? g_bgPath : "data\\menu_background.png");
     }
 
+    DrawDeveloperSwitch();
+
     SectionHeading("About");
     Hint(SCO_TITLE " is a work in progress, " SCO_BASED_ON ".");
+    Hint("Press M or Esc to close this menu.");
     Hint("Bug reports: github.com/scuba-sc/sc-offline/issues");
 #endif
 }
@@ -518,11 +469,7 @@ static void DrawStatusStrip(float height) {
     char status[256];
     Menu_GetStatus(status, sizeof(status));
 #endif
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, Hex(0x0B140D, 0.92f));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(16, 8));
-    ImGui::BeginChild("##status", ImVec2(0, height), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar);
-    const ImVec2 p = ImGui::GetWindowPos();
-    ImGui::GetWindowDrawList()->AddRectFilled(p, ImVec2(p.x + 4, p.y + height), ImGui::GetColorU32(kLeaf));
+    MenuBeginStatusStrip(height);
 #ifdef SCO_HOST_MENU_CLIENT
     if (g_widgetMenu.StatusReady() && sco::app::IsHostMenuPanel("menu.status")) {
         sco::widgets::ImGuiRenderer renderer(false);
@@ -534,16 +481,18 @@ static void DrawStatusStrip(float height) {
 #else
     ImGui::TextWrapped("%s", status);
 #endif
-    ImGui::EndChild();
-    ImGui::PopStyleVar();
-    ImGui::PopStyleColor();
+    MenuEndStatusStrip();
 }
 
 // =============================================================================================
-// The shell: sco.ui's tabs in order, then the Menu tab; overlays after the window
+// The shell: every page in the sidebar (menu_navigation.h), the open page beside it, the status
+// strip under both; overlays after the window
 // =============================================================================================
 
 static bool g_closeRequested = false;   // MenuClose(), during a frame
+#ifdef SCO_MENU_RUST
+static bool g_classicSelectTab = false;  // set by the menu thread, read by the game thread while it builds a frame
+#endif
 static bool g_backToFirstTab = false;   // MenuSelectFirstTab(), applied in the next frame
 
 void MenuClose() { g_closeRequested = true; }
@@ -567,6 +516,38 @@ static void DrawPluginOverlays(void* frame) {
     ImGui::ErrorRecoveryTryToRecoverState(&state);
 }
 
+#ifdef SCO_WIDGETS_HOST_RENDERER
+// One plugin panel, under the same recovery as a tab. The page header already names it, so the
+// renderer doesn't repeat the title.
+static sco::Result DrawPanel(const char* id) {
+    ImGuiErrorRecoveryState state;
+    ImGui::ErrorRecoveryStoreState(&state);
+    sco::widgets::ImGuiRenderer renderer(false);
+    const auto result = sco::widgets::RenderPanel(id, renderer);
+    ImGui::ErrorRecoveryTryToRecoverState(&state);
+    if (result == sco::Result::Crashed) Log("[menu] widget panel %s crashed; owner disabled", id);
+    return result;
+}
+#endif
+
+// Quiet the Windows 11 accent outline and dark-mode the frame. Every failure is ignored: Windows 10 and
+// Wine do not know these attributes and simply keep their default frame.
+static void StyleMenuFrame(HWND wnd) {
+    using SetAttr = HRESULT(WINAPI*)(HWND, DWORD, LPCVOID, DWORD);
+    const HMODULE dwm = LoadLibraryW(L"dwmapi.dll");
+    if (!dwm) return;
+    const auto set = reinterpret_cast<SetAttr>(reinterpret_cast<void*>(GetProcAddress(dwm, "DwmSetWindowAttribute")));
+    if (set) {
+        const BOOL dark = TRUE;
+        const DWORD corner = Window::kDwmCornerDoNotRound;
+        const COLORREF border = static_cast<COLORREF>(Window::kMenuBorderColorRef);
+        set(wnd, Window::kDwmUseImmersiveDarkMode, &dark, sizeof(dark));
+        set(wnd, Window::kDwmWindowCornerPreference, &corner, sizeof(corner));
+        set(wnd, Window::kDwmBorderColor, &border, sizeof(border));
+    }
+    FreeLibrary(dwm);
+}
+
 static bool DrawMenu() {
     bool keepOpen = true;
     g_closeRequested = false;
@@ -577,61 +558,89 @@ static bool DrawMenu() {
     ImGui::Begin(SCO_TITLE "###main", &keepOpen,
                  ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse
                  | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar);
-
-    const float statusHeight = ImGui::GetTextLineHeight() * 2 + 18;
-    const float bodyHeight = -(statusHeight + ImGui::GetStyle().ItemSpacing.y);
-    if (ImGui::BeginTabBar("##tabs", kMenuTabBarFlags)) {
-        auto body = [&](auto draw) {
-            if (ImGui::BeginChild("##body", ImVec2(0, bodyHeight))) draw();
-            ImGui::EndChild();
-        };
-        bool first = g_backToFirstTab;
-        g_backToFirstTab = false;
-        // By sco.ui order, ties in registration order. "###id" keeps a tab selected while its
-        // badge changes.
-        for (const sco::ui::TabInfo& t : sco::ui::Tabs()) {
-            std::string label = t.badge.empty() ? t.title : t.title + " (" + t.badge + ")";
-            label += "###" + t.id;
-            const ImGuiTabItemFlags flags = first ? ImGuiTabItemFlags_SetSelected : 0;
-            first = false;
-            if (ImGui::BeginTabItem(label.c_str(), nullptr, flags)) { body([&] { DrawPluginTab(t, frame); }); ImGui::EndTabItem(); }
-        }
-#ifdef SCO_WIDGETS_HOST_RENDERER
-        // Copied neutral panels are rendered on the same game-thread frame. The
-        // public widget dispatcher guards owner callbacks and rejects stale events.
-        const auto panels = sco::widgets::Panels();
-        const bool groupAsop = sc_offline::menu_panels::GroupAsop(panels);
-        for (const auto& panel : panels) {
-            if (groupAsop && sc_offline::menu_panels::IsAsop(panel)) continue;
-#ifdef SCO_HOST_MENU_CLIENT
-            if (sco::app::IsHostMenuPanel(panel.id.c_str())) continue;
-#endif
-            const std::string label = panel.title + "###" + panel.id;
-            const ImGuiTabItemFlags flags = first ? ImGuiTabItemFlags_SetSelected : 0;
-            first = false;
-            if (ImGui::BeginTabItem(label.c_str(), nullptr, flags)) {
-                body([&] {
-                    ImGuiErrorRecoveryState state;
-                    ImGui::ErrorRecoveryStoreState(&state);
-                    sco::widgets::ImGuiRenderer renderer;
-                    const auto result = sco::widgets::RenderPanel(panel.id.c_str(), renderer);
-                    ImGui::ErrorRecoveryTryToRecoverState(&state);
-                    if (result == sco::Result::Crashed) Log("[menu] widget panel %s crashed; owner disabled", panel.id.c_str());
-                    if (result == sco::Result::Ok && groupAsop && sc_offline::menu_panels::IsVehicles(panel)) {
-                        ImGui::Separator();
-                        ImGui::ErrorRecoveryStoreState(&state);
-                        const auto asopResult = sco::widgets::RenderPanel("spawn.asop", renderer);
-                        ImGui::ErrorRecoveryTryToRecoverState(&state);
-                        if (asopResult == sco::Result::Crashed) Log("[menu] ASOP panel crashed; owner disabled");
-                    }
-                });
-                ImGui::EndTabItem();
-            }
-        }
-#endif
-        if (ImGui::BeginTabItem("Menu", nullptr, first ? ImGuiTabItemFlags_SetSelected : 0)) { body([&] { DrawMenuTab(); }); ImGui::EndTabItem(); }
-        ImGui::EndTabBar();
+    // A thin rule under the title row so the top reads as a deliberate title bar. The title bar fill and the
+    // rule keep to the theme greens and the DWM outline uses the same border green.
+    {
+        ImDrawList* const dl = ImGui::GetWindowDrawList();
+        const ImVec2 origin = ImGui::GetWindowPos();
+        const float y = origin.y + ImGui::GetFrameHeight();
+        dl->AddLine(ImVec2(origin.x, y), ImVec2(origin.x + ImGui::GetWindowWidth(), y),
+                    ImGui::GetColorU32(ImGuiCol_Border), 1.0f);
     }
+
+    // Every page there is now, wherever it comes from: sco.ui tabs (by sco.ui order, ties in
+    // registration order), then plugin panels, then the menu's own settings. menu_navigation.h
+    // decides the sections and the order the player sees.
+    std::vector<Nav::Page> pages;
+    int arrival = 0;
+    const std::vector<sco::ui::TabInfo> tabs = sco::ui::Tabs();
+    for (const sco::ui::TabInfo& t : tabs)
+        pages.push_back(Nav::Describe(t.id, t.title, t.badge, arrival++, Nav::Source::Tab));
+#ifdef SCO_WIDGETS_HOST_RENDERER
+    // Copied neutral panels are rendered on the same game-thread frame. The
+    // public widget dispatcher guards owner callbacks and rejects stale events.
+    const auto panels = sco::widgets::Panels();
+    // The game's own ship list has no provider in this host (the capability stays off), so its
+    // section is left out rather than shown with a message that suggests it will load.
+    const bool asopAvailable = sco::caps::Has("game.asop.selection.file");
+    const bool groupAsop = sc_offline::menu_panels::GroupAsop(panels, asopAvailable);
+    for (const auto& panel : panels) {
+        if (sc_offline::menu_panels::SkipAsopPage(panel, groupAsop, asopAvailable)) continue;
+#ifdef SCO_HOST_MENU_CLIENT
+        if (sco::app::IsHostMenuPanel(panel.id.c_str())) continue;
+#endif
+        pages.push_back(Nav::Describe(panel.id, panel.title, "", arrival++, Nav::Source::Panel));
+    }
+#endif
+    pages.push_back(Nav::Describe(Nav::kSettingsPage, "Menu", "", arrival++, Nav::Source::Settings));
+    pages = Nav::Arrange(std::move(pages), g_view.developer);
+
+    if (g_backToFirstTab) SelectPage(pages.front().id);   // never empty: Settings is always there
+    g_backToFirstTab = false;
+#ifdef SCO_MENU_RUST
+    // Opened from the Rust menu's "Classic pages" entry: start on the first sco.ui tab, which is
+    // what that entry is for.
+    if (g_classicSelectTab) {
+        g_classicSelectTab = false;
+        for (const Nav::Page& page : pages)
+            if (page.source == Nav::Source::Tab) { SelectPage(page.id); break; }
+    }
+#endif
+    const std::string current = Nav::Choose(pages, g_view.page);
+
+    struct PageContext {
+        const std::vector<sco::ui::TabInfo>* tabs;
+        void* frame;
+        bool groupAsop;
+    } context{&tabs, frame, false};
+#ifdef SCO_WIDGETS_HOST_RENDERER
+    context.groupAsop = groupAsop;
+#endif
+    const MenuPageFn drawPage = [](const Nav::Page& page, void* raw) {
+        const auto& ctx = *static_cast<PageContext*>(raw);
+        switch (page.source) {
+        case Nav::Source::Tab:
+            for (const sco::ui::TabInfo& t : *ctx.tabs)
+                if (t.id == page.id) { DrawPluginTab(t, ctx.frame); break; }
+            break;
+        case Nav::Source::Panel:
+#ifdef SCO_WIDGETS_HOST_RENDERER
+            if (DrawPanel(page.id.c_str()) == sco::Result::Ok && ctx.groupAsop && page.id == "spawn.vehicles") {
+                // The ships the player has in the game's own fleet, under the spawn list.
+                SectionHeading("Your own ships");
+                DrawPanel("spawn.asop");
+            }
+#endif
+            break;
+        case Nav::Source::Settings:
+            DrawMenuTab();
+            break;
+        }
+    };
+    const float statusHeight = MenuStatusStripHeight();
+    const float bodyHeight = ImGui::GetContentRegionAvail().y - statusHeight - ImGui::GetStyle().ItemSpacing.y;
+    const std::string clicked = MenuDrawShell(pages, current, bodyHeight, drawPage, &context);
+    if (!clicked.empty()) SelectPage(clicked);
     DrawStatusStrip(statusHeight);
     ImGui::End();
     // sc-offline has no surface over the game itself: overlays draw over the menu while it's open.
@@ -726,6 +735,10 @@ static void AbortMenuFrame(void*) { sco::app::HostMenuAbort(); }
 #endif
 
 void Menu_GameThreadFrame() {
+    // Keep the lease until after Finish AND SetEvent. Building alone does not
+    // cover the final wake and cannot authorize closing g_frameBuilt.
+    sc_offline::menu_lifetime::CallbackLease frameLease(g_frameAdmission);
+    if (!frameLease) return;
     InterlockedExchange(&g_nudged, 0);
 #ifdef SCO_HOST_MENU_CLIENT
     ProductFrame request;
@@ -759,6 +772,7 @@ bool Menu_Typing() { return g_typing.load(); }
 // Menu thread: ask the game thread for a frame, and nudge its message loop once (the message hook
 // runs on the game's next message).
 static void RequestFrame() {
+    if (g_workerStop.load(std::memory_order_acquire)) return;
     if (g_frame.Current() != sc_offline::menu_frame::State::Idle) return;
     ImGui_ImplDX11_NewFrame();
     ImGui_ImplWin32_NewFrame();
@@ -785,7 +799,7 @@ static bool InitializeMenuImGui() {
     ImGui::GetIO().MouseDrawCursor = true;
     ImGui::GetIO().ConfigErrorRecoveryEnableAssert = false;
     ImGui::GetIO().ConfigErrorRecoveryEnableTooltip = false;
-    ImGui::StyleColorsDark(); ApplyTheme(); LoadFonts();
+    ImGui::StyleColorsDark(); MenuApplyTheme(); MenuLoadFonts();
     return ImGui_ImplWin32_Init(g_wnd) && ImGui_ImplDX11_Init(g_device, g_context);
 }
 static void RecoverMenuImGuiThunk(void* context) {
@@ -806,15 +820,43 @@ static bool RecoverMenuImGui() {
 #endif
 
 static DWORD WINAPI MenuThread(LPVOID) {
+    struct CloseOnReturn {
+        ~CloseOnReturn() {
+            // Initialization failures must also stop accepting frames. Windows
+            // may destroy a partially created window as this thread exits.
+            Menu_RequestStop();
+            g_windowCallbacksClosed.store(true);
+            g_typing = false;
+        }
+    } closeOnReturn;
+    // A stop may overlap the reserved start before its HANDLE is published.
+    // Menu_Drain cannot report completion while Menu_Start holds control.
+    if (g_workerStop.load(std::memory_order_acquire)) return 0;
+#ifndef SCO_HOST_MENU_CLIENT
+    {
+        // This DLL has no Rust menu hook. The Rust launcher installs the other game DLL for menu = rust;
+        // the classic launcher always installs this one, so say why the classic menu is what shows.
+        char menuKey[16]{};
+        if (GetEnvironmentVariableA("SC_OFFLINE_MENU", menuKey, sizeof(menuKey)) && _stricmp(menuKey, "rust") == 0)
+            Log("[menu] menu = rust needs the Rust launcher and its game DLL; using the classic menu");
+    }
+#endif
     if (ModLogSibling(g_menuSizePath, sizeof(g_menuSizePath), "menu-window.ini"))
         g_menuSize = Window::Load(g_menuSizePath);
     else {
         g_menuSizePath[0] = '\0';
         Log("[menu] size persistence unavailable: no configured mod-log directory");
     }
+    if (ModLogSibling(g_menuViewPath, sizeof(g_menuViewPath), "menu-view.ini")) {
+        g_view = Nav::LoadView(g_menuViewPath);
+        Log("[menu] view restore: page %s, developer pages %s",
+            g_view.page.empty() ? "(first)" : g_view.page.c_str(), g_view.developer ? "shown" : "hidden");
+    } else {
+        g_menuViewPath[0] = '\0';
+    }
     RECT game{};
     GetWindowRect(g_game, &game);
-    const RECT initial = FitMenu(g_menuSize, game.left + 60, game.top + 60, g_game);
+    const RECT initial = RestoreMenu(game.left + 60, game.top + 60, g_game);
     WNDCLASSEXW wc = { sizeof(wc) };
     wc.lpfnWndProc = MenuWndProc;
     wc.hInstance = GetModuleHandleW(nullptr);
@@ -824,6 +866,7 @@ static DWORD WINAPI MenuThread(LPVOID) {
     g_wnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, wc.lpszClassName, L"sc-offline", WS_POPUP | WS_THICKFRAME,
                             initial.left, initial.top, initial.right - initial.left, initial.bottom - initial.top,
                             nullptr, nullptr, wc.hInstance, nullptr);
+    if (g_wnd) StyleMenuFrame(g_wnd);
     g_frameBuilt = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     if (!g_wnd || !g_frameBuilt || !CreateDevice()) return 0;
 
@@ -841,8 +884,8 @@ static DWORD WINAPI MenuThread(LPVOID) {
     ImGui::GetIO().ConfigErrorRecoveryEnableAssert = false;
     ImGui::GetIO().ConfigErrorRecoveryEnableTooltip = false;
     ImGui::StyleColorsDark();
-    ApplyTheme();
-    LoadFonts();
+    MenuApplyTheme();
+    MenuLoadFonts();
     ImGui_ImplWin32_Init(g_wnd);
     ImGui_ImplDX11_Init(g_device, g_context);
 #endif
@@ -850,11 +893,20 @@ static DWORD WINAPI MenuThread(LPVOID) {
     LoadBackground();
     if (SUCCEEDED(com)) CoUninitialize();
 
-    bool visible = false, wasDown = false;
+    bool& visible = g_escapeInput.visible;
+    visible = false;
+    bool wasDown = false;
     for (;;) {
         // Take ImGui back from a request the game thread hasn't started; let one it has finish.
         g_frame.CancelUnstarted();
         WaitWhileBuilding();
+        if (g_workerStop.load(std::memory_order_acquire)) {
+            // A frame may have published Built before its final event wake.
+            // Wait for the whole accepted callback, not just the frame state.
+            if (g_frameAdmission.ClosedAndDrained()) break;
+            Sleep(1);
+            continue;
+        }
 #ifdef SCO_HOST_MENU_CLIENT
         if (g_frame.TakeCancelled()) {
             if (!RecoverMenuImGui()) { visible = false; ShowMenu(false); }
@@ -874,18 +926,43 @@ static DWORD WINAPI MenuThread(LPVOID) {
 #endif
                             && ImGui::GetIO().WantTextInput;
         g_typing = typing;
+#ifdef SCO_MENU_RUST
+        // With the Rust menu selected it owns M: this window does not open on M. It still closes on M
+        // when it was opened as the classic pages, and opens when the Rust menu's "Classic pages" entry asks.
+        const bool rustOwnsM = sc_offline::menu_rust::Active();
+#else
+        const bool rustOwnsM = false;
+#endif
         if (down && !wasDown && !typing
 #ifdef SCO_HOST_MENU_CLIENT
             && g_imguiUsable.load()
 #endif
-            && OurProcessHasFocus()) { visible = !visible; ShowMenu(visible); }
+            && OurProcessHasFocus() && (!rustOwnsM || visible)) { visible = !visible; ShowMenu(visible); }
         wasDown = down;
-        if (visible && !IsWindowVisible(g_wnd)) { visible = false; ClipCursor(nullptr); g_clipped = false; }
+#ifdef SCO_MENU_RUST
+        if (sc_offline::menu_rust::TakeClassicRequest() && !visible && g_imguiUsable.load()) {
+            g_classicSelectTab = true;
+            visible = true;
+            ShowMenu(true);
+        }
+#endif
+        if (visible && !IsWindowVisible(g_wnd)) {
+            visible = false; g_escapeInput.Reset(); ClipCursor(nullptr); g_clipped = false;
+#ifdef SCO_MENU_RUST
+            sc_offline::menu_rust::NoteClassicWindow(false);
+#endif
+        }
 
 #ifdef SCO_HOST_MENU_CLIENT
         if (!g_imguiUsable.load()) { g_typing = false; Sleep(50); continue; }
 #endif
         if (g_frame.TakeBuilt()) {
+            // The game thread is done with the view until the next request.
+            if (g_viewDirty) {
+                g_viewDirty = false;
+                if (g_menuViewPath[0] && !Nav::SaveView(g_menuViewPath, g_view))
+                    Log("[menu] couldn't save menu-view.ini; the open page will not persist");
+            }
             if (visible) {
                 const float clear[4] = { kSoil.x, kSoil.y, kSoil.z, 1.0f };
                 g_context->OMSetRenderTargets(1, &g_rtv, nullptr);
@@ -912,9 +989,69 @@ static DWORD WINAPI MenuThread(LPVOID) {
         // Wakes for the built frame or the window's next message, whichever comes first.
         MsgWaitForMultipleObjects(1, &g_frameBuilt, FALSE, kMenuWaitMs, QS_ALLINPUT);
     }
+    g_typing = false;
+    g_windowCallbacksClosed.store(true);
+    ShowMenu(false);
+    // Only this thread owns the window. Retain ImGui, D3D, optional menu-client
+    // state and the DLL: core/plugin/native consumers are not drained here.
+    if (g_wnd && DestroyWindow(g_wnd)) g_wnd = nullptr;
+    return 0;
 }
 
 void Menu_Start(HWND gameWindow) {
+    WorkerControlLock lock;
+    if (!lock || g_workerAttempted || g_workerStop.load(std::memory_order_acquire)) return;
+    g_workerAttempted = true;
+    g_workerControlThread = GetCurrentThreadId();
+    g_gameThreadId = GetWindowThreadProcessId(gameWindow, nullptr);
+    if (!g_gameThreadId || g_workerControlThread == g_gameThreadId) {
+        Log("[menu] worker startup refused: a separate product control thread is required");
+        return;
+    }
+    // Acquire an actual reference before publishing MenuThread/MenuWndProc.
+    // No FreeLibrary follows exposure, including timeout and partial startup.
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+            reinterpret_cast<LPCWSTR>(&Menu_Start), &g_workerModule)) {
+        Log("[menu] worker startup refused: module backing unavailable (%lu)", GetLastError());
+        return;
+    }
     g_game = gameWindow;
-    if (HANDLE t = CreateThread(nullptr, 0, MenuThread, nullptr, 0, nullptr)) CloseHandle(t);
+    g_workerThread = CreateThread(nullptr, 0, MenuThread, nullptr, 0, &g_workerThreadId);
+    if (!g_workerThread)
+        Log("[menu] worker creation failed (%lu); module backing retained until process exit", GetLastError());
+}
+
+void Menu_RequestStop() noexcept {
+    g_frameAdmission.Close();
+    g_workerStop.store(true, std::memory_order_release);
+}
+
+MenuDrainReport Menu_Drain(uint32_t timeoutMs) noexcept {
+    Menu_RequestStop();
+    WorkerControlLock lock;
+    if (!lock) return {MenuWorkerState::Unknown, MenuBacking::UnknownRetainRequired, MenuDrainStatus::Busy};
+    const auto backing = g_workerModule ? MenuBacking::ProcessRetained : MenuBacking::NotAcquired;
+    const DWORD caller = GetCurrentThreadId();
+    if (g_workerAttempted && (caller != g_workerControlThread || caller == g_gameThreadId || caller == g_workerThreadId))
+        return {MenuWorkerState::Unknown, backing, MenuDrainStatus::WrongThread};
+    if (!g_workerThread)
+        return {g_workerJoined ? MenuWorkerState::Joined : MenuWorkerState::NotStarted, backing, MenuDrainStatus::Complete};
+    const DWORD waited = WaitForSingleObject(g_workerThread, timeoutMs > 60000 ? 60000 : timeoutMs);
+    if (waited != WAIT_OBJECT_0)
+        return {MenuWorkerState::Unknown, backing,
+                waited == WAIT_TIMEOUT ? MenuDrainStatus::TimedOut : MenuDrainStatus::WaitFailed};
+    // The worker has returned. No accepted callback can still touch its event.
+    // An early initialization failure also exposes no Wanted frame.
+    if (!g_frameAdmission.ClosedAndDrained())
+        return {MenuWorkerState::Unknown, backing, MenuDrainStatus::WaitFailed};
+    if (g_frameBuilt) {
+        if (!CloseHandle(g_frameBuilt))
+            return {MenuWorkerState::Joined, backing, MenuDrainStatus::WaitFailed};
+        g_frameBuilt = nullptr;
+    }
+    if (!CloseHandle(g_workerThread))
+        return {MenuWorkerState::Joined, backing, MenuDrainStatus::WaitFailed};
+    g_workerThread = nullptr;
+    g_workerJoined = true;
+    return {MenuWorkerState::Joined, backing, MenuDrainStatus::Complete};
 }

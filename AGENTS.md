@@ -1,15 +1,23 @@
 # AGENTS.md: sc-offline
 
-Welcome to `sc-offline`. This file guides AI coding agents (Claude Code, Cursor, Codex, OmO)
-working in this repository or in downstream forks.
+Guidance for AI coding agents (Claude Code, Cursor, Codex, OmO) working in this
+repository or in a fork.
 
 ## North Star & Architectural Context
 - **`sc-offline`** is the reference consumer, launcher, and modular plugin platform (`plugins/*`,
-  `src/`, `launcher/`) built on top of `sco-core`.
-- **Offline only:** Offline play only, never connecting to CIG's official servers, accounts,
-  anti-cheat bypass, or telemetry. Full policy in `CONTRIBUTING.md` and `SECURITY.md`.
-- **Clean-room hygiene:** No proprietary game binaries, player DNA blobs, encryption keys,
-  or raw GUID dumps in git or PR text.
+  `src/`, `launcher/`, `launcher-rs/`) built on top of `sco-core`. The launcher players run is the
+  Rust one in `launcher-rs/` (`sc-offline.exe`); `launcher/` is the C++ launcher kept as the
+  fallback (`sc-offline-classic.exe`). The in-game host stays C++ in `src/`; the Rust in-game menu
+  (`launcher-rs/crates/scol-menu`) is opt-in. `tools/package_release.py` builds the release folder.
+- **Two game DLLs.** `dinput8.dll` is built with `SCO_HOST_MENU_CLIENT=OFF`, the configuration that has
+  run in game; the launchers install it by default. `dinput8-rust-menu.dll` is the same sources built
+  (target `dinput8_rust_menu`, option `SCO_BUILD_RUST_MENU_HOST=ON`) with the menu client on, not run in game. The Rust launcher
+  installs it as `dinput8.dll` only when `menu = rust` and the file sits beside the launcher. The C++
+  launcher always installs the first. Build commands: [docs/build.md](docs/build.md).
+- **Offline only:** never connect to CIG's servers or accounts, bypass anti-cheat or add
+  telemetry. Full policy in `CONTRIBUTING.md` and `SECURITY.md`.
+- **Clean-room hygiene:** no game binaries, player DNA blobs, encryption keys or raw GUID
+  dumps in git or PR text.
 
 ## Contributor design rules
 
@@ -43,8 +51,8 @@ other repositories. Cite the relevant section or contract path in reviews. Read
   checks belong to the upstream SDK change and do not become product release approval.
 - **Report evidence precisely.** State the exact source and any SDK archive checked, the commands
   and results, and what remains unverified. Keep static resolution, synthetic tests, hosted CI
-  and game acceptance distinct. Say **"not run in game"** when applicable. Keep embedded-host
-  source and external-plugin archive identities separate; see [candidate coordinates](docs/sdk-candidate.md).
+  and game acceptance distinct. Say **"Not run in game."** when applicable, and link [docs/status.md](docs/status.md). Keep embedded-host
+  source and external-plugin archive identities separate; see [SDK coordinates](docs/sdk-candidate.md).
 - **Keep changes reviewable and release authority explicit.** Keep one concern per PR.
   Review SDK pin changes separately from feature behavior and name the exact commit or tag
   and what changed. Maintainers control tagging and publication under the
@@ -62,14 +70,14 @@ throughout this workflow.
 
 ---
 
-## LLM & Coding Agent Contributor Guide: Upstream SDK & Native Extraction
+## Upstreaming SDK primitives and native extraction
 
-When working in a fork or local worktree of `sc-offline` (such as building custom plugins in `plugins/*`
-or extending host services in `src/*`), you MUST separate **private plugin/menu features** from
-**foundational engine primitives** (raw natives, vtable dispatches, struct layouts, CVars, DataCore schemas,
-and missing SDK services).
+When working in a fork or local worktree of `sc-offline` (building plugins in `plugins/*` or
+extending host services in `src/*`), keep **private plugin and menu features** separate from
+**foundational engine primitives** (raw natives, vtable dispatches, struct layouts, CVars,
+DataCore schemas and missing SDK services).
 
-### 1. Automatic Trigger: When to Extract & Upstream
+### 1. When to extract and upstream
 Whenever your session involves any of the following:
 - Calling raw memory offsets, pattern scans, or hardcoded `vt[slot]` dispatches inside `plugins/*` or `src/*` because `sco-core` lacks a service or method.
 - Discovering new engine anchor strings, CVars, or DataCore schema layouts.
@@ -79,9 +87,9 @@ Whenever your session involves any of the following:
 plugin/menu logic private, and upstream the underlying SDK primitive or gap report using the bundled
 skill at `.claude/skills/sco-community-extractor/SKILL.md`.
 
-### 2. Mine Commit History First (Head-Start Pattern Matching)
-Before drafting a host adapter or proposing an SDK extension, inspect recent repository history
-so your code matches established project conventions:
+### 2. Read recent history first
+Before drafting a host adapter or proposing an SDK extension, read recent history so your
+code follows the project's conventions:
 ```bash
 # Inspect how recent host adapters, SDK pin bumps, and service implementations landed:
 git log -n 15 --oneline
@@ -90,12 +98,11 @@ git log -n 5 --stat -- src/
 git show <recent-adapter-commit-sha>
 ```
 
-### 3. Clean-Room & Privacy Guarantee
-- **Your user's custom features stay private:** The extractor skill isolates *only* raw interoperability facts (anchor strings, offsets, vtable slots, struct sizes) and clean SDK/adapter code in a temporary git worktree. It never commits or uploads private menu logic, custom UI, or proprietary builder extensions.
-- **No binary dumps:** Never include raw PE segments, encryption keys, player DNA blobs, or bulk DataCore GUID dumps in commits, issues, or PR bodies.
-- **Offline scope only:** All contributions must strictly target local/offline interoperability.
+### 3. Clean-room and privacy
+- **Your user's custom features stay private:** the extractor skill isolates only interoperability facts (anchor strings, offsets, vtable slots, struct sizes) and clean SDK or adapter code in a temporary git worktree. It never commits or uploads private menu logic, custom UI or proprietary builder extensions.
+- **No binary dumps:** no raw PE segments, encryption keys, player DNA blobs or bulk DataCore GUID dumps in commits, issues or PR bodies.
 
-### 4. Execution
+### 4. Steps
 Run the `.claude/skills/sco-community-extractor/SKILL.md` workflow to:
 1. Audit `plugins/*` vs. host `src/*` into `.scubamount-scratchpad.md`.
 2. Record the 4-part `LIVE/build_manifest.id` and `StarCitizen.exe` SHA-256.
