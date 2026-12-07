@@ -141,7 +141,7 @@ While you play, the helper makes three changes outside the game folder and undoe
 - If a step fails, the helper undoes what it already did and the game does not start.
 - After a crash the record stays. `status` lists it, `uninstall` undoes it (**Repair** in the window), and `play` offers to.
 - The firewall rules cut the game's network for the session. They hide nothing already on disk, such as logs or the renamed EAC file.
-- On the development line, the DLL verifies the block while it holds the game at its entry point. If the TCP table is unreadable then but the firewall block is proven, it logs a warning and can apply the offline patches. After the entry gate releases, unreadable TCP still refuses host startup or operation. A live outside-scope connection, unverified firewall, or failed anti-cheat or target-process check always refuses. Multiplayer peers do not need to be reachable.
+- On the development line, a live connection to a configured private VPN range is not treated as public traffic. Unreadable firewall or TCP evidence still prevents offline patching, as do live outside-scope connections and failed anti-cheat or target-process checks. Multiplayer peers do not need to be reachable.
 
 ### Administrator rights
 

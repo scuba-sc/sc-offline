@@ -3,7 +3,7 @@
 ## Unreleased
 
 - **Offline multiplayer settings.** One invalid or public `multiplayer_allow` entry no longer removes working LAN or VPN entries. The Rust launcher says what it skipped and keeps the game off the public internet. A peer doesn't have to be online to start offline mode.
-- **Offline startup.** Before game code runs, an unreadable TCP table warns instead of refusing when the startup entry gate is held and the firewall block is verified. Checks after release still require readable TCP. An outside-scope connection, an unverified firewall, or failed anti-cheat or target-process checks still prevents offline patching. Not run in game.
+- **Offline startup.** A live connection to a configured private VPN range no longer looks like public traffic. Unverified firewall or TCP evidence still prevents patching, as do outside-scope connections and failed anti-cheat or target-process checks. Not run in game.
 
 ## 0.8.0-rc.2 (release candidate, 2026-11-22)
 
