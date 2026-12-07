@@ -55,4 +55,4 @@ If the new launcher does not work on your PC, use `sc-offline-classic.exe`. It i
 
 [Open an issue](https://github.com/scuba-sc/sc-offline/issues/new/choose) and say which launcher and which menu you used. Include the output of `sc-offline.exe status`, the mod version, the game build, and the files `data/launcher.log`, `data/mod.log` and the game's `Game.log`. Read the logs for personal information before you post them. For a security problem, do not open a public issue; see [SECURITY](../SECURITY.md).
 
-The dated 0.8.0 release and integration receipts moved to private evidence storage.
+The dated 0.8.0 release and integration receipts are kept outside this repository.
