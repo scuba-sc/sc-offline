@@ -63,6 +63,7 @@ CALL_PATTERNS = {
 DIRECT_STORES = {
     'object field store': r'\*\s*reinterpret_cast<uint64_t\*>\(\s*entry\s*\)\s*=(?!=)',
     'cave pointer store': r'\*\s*reinterpret_cast<StubObject\*\*>\(\s*slot\s*\)\s*=(?!=)',
+    'offline boot code copy': QUAL + r'memcpy\s*\(\s*w\.target\s*,',
     'Platform callback': r'(?<![\w.])(?:pf\.(?:setCapabilities|scripts)|options\.platform\.(?:hostMenu|hostService))\s*=(?!=)',
     'Options callback': r'(?<![\w.])options\.inspect\s*=(?!=)',
 }
