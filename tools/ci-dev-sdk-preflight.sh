@@ -1,18 +1,52 @@
 #!/usr/bin/env bash
-# Verify the exact published SDK 2.4.0 package from its committed Core source.
-# The external-plugin and embedded-host pins are independently checked.
+# SPDX-License-Identifier: GPL-3.0-only
+# Reproducibly package the selected clean Core checkout.
 set -euo pipefail
 if [ "$#" -ne 2 ]; then echo "usage: $0 <core-source-root> <new-output-dir>" >&2; exit 2; fi
-core=$(cd "$1" && pwd)
+root=$(cd "$(dirname "$0")/.." && pwd -P)
+core=$1
 out=$2
-expected_source=6106fa3639cbcc28f78a1ded8de2707de019f4d3
-expected_archive=0df4995624e9b094d24e9c5534b1ea7357f517c83a0a8c8ed6ad7d4d475afcbc
-[ "$(git -C "$core" rev-parse HEAD)" = "$expected_source" ] || { echo 'development source identity mismatch' >&2; exit 1; }
-[ -z "$(git -C "$core" status --porcelain)" ] || { echo 'development source is dirty' >&2; exit 1; }
-[ ! -e "$out" ] || { echo 'development output already exists' >&2; exit 1; }
-mkdir -p "$out/assets" "$out/extracted"
-python3 "$core/sdk/package.py" --profile legacy --out "$out/assets"
-printf '%s  %s\n' "$expected_archive" "$out/assets/sco-sdk-2.4.0.zip" | sha256sum -c -
-unzip -q "$out/assets/sco-sdk-2.4.0.zip" -d "$out/extracted"
-(cd "$out/extracted/sco-sdk-2.4.0" && sha256sum -c SHA256SUMS >/dev/null)
-printf 'Published SDK 2.4.0 preflight: source=%s archive_sha256=%s\n' "$expected_source" "$expected_archive"
+py=python3
+if command -v cygpath >/dev/null 2>&1; then
+    py=python
+    root=$(cygpath -am "$root")
+    core=$(cygpath -am "$core")
+    out=$(cygpath -am "$out")
+fi
+export PYTHONDONTWRITEBYTECODE=1
+"$py" - "$root" "$core" "$out" <<'PY'
+import filecmp
+from pathlib import Path
+import subprocess
+import sys
+
+root, core, out = (Path(value).resolve() for value in sys.argv[1:])
+sys.path.insert(0, str(root / 'tools'))
+from check_inspector_sdk import SDK_PROFILE, contained, core_development_identity, sha256_file, verify_extract
+
+if out.exists():
+    raise SystemExit('development output already exists')
+if contained(out, root) or contained(out, core):
+    raise SystemExit('output must be outside source trees')
+commit, version = core_development_identity(core)
+out.mkdir(parents=True, exist_ok=False)
+first, second = out / 'first', out / 'second'
+# Core's packager refuses dirty source and ignored catalogue inputs, and binds
+# the generated metadata to this checkout's commit.
+for directory in (first, second):
+    subprocess.run([sys.executable, core / 'sdk/package.py', '--development',
+                    '--profile', SDK_PROFILE, '--out', directory], check=True)
+sdk_root = 'sco-sdk-' + version
+archive = first / (sdk_root + '.zip')
+if not filecmp.cmp(archive, second / archive.name, shallow=False):
+    raise SystemExit('development archive is not reproducible')
+subprocess.run([sys.executable, core / 'tools/ip_audit.py', 'zip', '--development',
+                '--profile', SDK_PROFILE, archive], check=True)
+digest = sha256_file(archive)
+sums = first / 'SHA256SUMS'
+sums.write_bytes(f'{digest}  {archive.name}\n'.encode('ascii'))
+verify_extract(archive, sums, out / 'extracted', (sdk_root, digest, commit, SDK_PROFILE))
+for name, value in (('core-source.sha', commit), ('sdk-version.txt', version), ('sdk-sha256.txt', digest)):
+    (out / name).write_bytes((value + '\n').encode('ascii'))
+print(f'Development SDK: source={commit} version={version} archive_sha256={digest}')
+PY

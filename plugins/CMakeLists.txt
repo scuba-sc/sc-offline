@@ -1,44 +1,18 @@
 # SDK-only feature targets. Configure this directory alone against an extracted core+game SDK.
 cmake_minimum_required(VERSION 3.20)
 if(NOT CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
-  message(FATAL_ERROR "Configure plugins separately from the host, using a published SDK")
+  message(FATAL_ERROR "Configure plugins separately from the host using the public SDK kit")
 endif()
 project(sc-offline-workflows LANGUAGES CXX)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 set(SCO_SDK_INCLUDE_DIR "" CACHE PATH "Public include directory of the core + game SDK")
-set(SCO_SDK_VERSION "2.4.0" CACHE STRING "SDK archive version (published default: 2.4.0)")
-set(SCO_SDK_SHA256 "0df4995624e9b094d24e9c5534b1ea7357f517c83a0a8c8ed6ad7d4d475afcbc"
-  CACHE STRING "SHA-256 of sco-sdk-<version>.zip")
-set(SCO_SDK_ARCHIVE "" CACHE FILEPATH "Exact local SDK archive used for this configure (optional)")
 option(SCO_INSPECTOR_DEPENDENCY_TRACE "Emit MSVC inspector compiler dependencies" OFF)
 option(SCO_NPC_DEPENDENCY_TRACE "Emit MSVC NPC compiler dependencies" OFF)
 if(NOT SCO_SDK_INCLUDE_DIR)
-  message(FATAL_ERROR "Set SCO_SDK_INCLUDE_DIR to the installed SDK include directory")
+  message(FATAL_ERROR "Set SCO_SDK_INCLUDE_DIR to the include directory of the source-built development SDK")
 endif()
 if(NOT EXISTS "${SCO_SDK_INCLUDE_DIR}/../SHA256SUMS")
-  message(FATAL_ERROR "Use an extracted published SDK with its checksum inventory, not host headers")
-endif()
-string(LENGTH "${SCO_SDK_SHA256}" _sco_sdk_hash_length)
-if(NOT SCO_SDK_SHA256 MATCHES "^[0-9a-fA-F]+$" OR NOT _sco_sdk_hash_length EQUAL 64)
-  message(FATAL_ERROR "SCO_SDK_SHA256 must be a 64-digit SHA-256")
-endif()
-if((NOT SCO_SDK_VERSION STREQUAL "2.4.0" OR
-    NOT SCO_SDK_SHA256 STREQUAL "0df4995624e9b094d24e9c5534b1ea7357f517c83a0a8c8ed6ad7d4d475afcbc")
-   AND NOT SCO_SDK_ARCHIVE)
-  message(FATAL_ERROR "Non-default SDK identity requires an explicit SCO_SDK_ARCHIVE to verify its identity")
-endif()
-if(SCO_SDK_ARCHIVE)
-  if(NOT EXISTS "${SCO_SDK_ARCHIVE}")
-    message(FATAL_ERROR "SCO_SDK_ARCHIVE does not exist: ${SCO_SDK_ARCHIVE}")
-  endif()
-  get_filename_component(_sco_sdk_archive_name "${SCO_SDK_ARCHIVE}" NAME)
-  if(NOT _sco_sdk_archive_name STREQUAL "sco-sdk-${SCO_SDK_VERSION}.zip")
-    message(FATAL_ERROR "SCO_SDK_ARCHIVE must be named sco-sdk-${SCO_SDK_VERSION}.zip")
-  endif()
-  file(SHA256 "${SCO_SDK_ARCHIVE}" _sco_sdk_archive_sha256)
-  if(NOT _sco_sdk_archive_sha256 STREQUAL SCO_SDK_SHA256)
-    message(FATAL_ERROR "SCO_SDK_ARCHIVE SHA-256 ${_sco_sdk_archive_sha256} does not match SCO_SDK_SHA256 ${SCO_SDK_SHA256}; refusing configure")
-  endif()
+  message(FATAL_ERROR "Use an extracted public SDK kit with its checksum inventory, not Core source headers")
 endif()
 foreach(header sco_api.h sc_actors.h sc_entities.h sc_spatial.h
                sc_actor_stats.h sc_game_build.h sc_gamerules.h sc_inventory.h sc_input.h sco_widgets.h)
@@ -100,6 +74,12 @@ install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../data/plugins/picker_catalog/plugin
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../data/ships.txt" "${CMAKE_CURRENT_SOURCE_DIR}/../data/npcs.txt"
   DESTINATION data/plugins/picker_catalog/lists COMPONENT picker_catalog)
 
+# The legacy source is installed only inside the independently disableable data pack.
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../data/plugins/build_catalog/plugin.ini"
+  DESTINATION data/plugins/build_catalog COMPONENT build_catalog)
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../data/buildables.txt"
+  DESTINATION data/plugins/build_catalog/lists COMPONENT build_catalog)
+
 # Ordinary first-party DataCore pack: no module, no reused native quantum ID.
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../data/plugins/quantum_drive"
   DESTINATION data/plugins COMPONENT quantum_drive)
@@ -122,15 +102,21 @@ if(SCO_WORKFLOW_TESTS)
   endif()
 endif()
 option(SCO_ADDITIONAL_FEATURES "Build creative, Discord, crew, ordinary spawn and build" ON)
+# Creative lives in its own repository, the external/sc-creative submodule (git submodule update --init).
+set(SCO_CREATIVE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../external/sc-creative/plugins/creative" CACHE PATH
+  "Creative plugin folder inside the sc-creative checkout")
 if(SCO_ADDITIONAL_FEATURES)
-  add_subdirectory(creative)
+  if(NOT EXISTS "${SCO_CREATIVE_SOURCE_DIR}/CMakeLists.txt")
+    message(FATAL_ERROR "The creative plugin is the external/sc-creative submodule; run: git submodule update --init external/sc-creative")
+  endif()
+  add_subdirectory("${SCO_CREATIVE_SOURCE_DIR}" creative)
   add_subdirectory(discord)
   add_subdirectory(crew)
   add_subdirectory(spawn)
   add_subdirectory(quantum)
   add_subdirectory(teleport)
   add_subdirectory(build)
-  # Published sdk-v2.4.0 ships sc_mining.h (2.0.0 did not); host builds still opt in explicitly.
+  # Mining requires the public sc_mining.h contract; the host still opts in explicitly.
   option(SCO_MINING_FEATURE "Build external mining (requires newer game SDK)" OFF)
   if(SCO_MINING_FEATURE)
     add_subdirectory(mining)
@@ -155,7 +141,7 @@ if(SCO_PICKER_TEST)
     $<TARGET_FILE:sc-offline-spawn> $<TARGET_FILE:sc-offline-crew> $<TARGET_FILE:sc-offline-npc>)
 endif()
 # Ships in the release as the external contracts folder; the built-in is gone, so there is no
-# duplicate built-in ID and no co-install constraint. Providers are default OFF in SDK 2.4.0.
+# duplicate built-in ID and no co-install constraint. Provider defaults are owned by Core.
 option(SCO_CONTRACTS_FEATURE "Build command-first contracts consumer" ON)
 if(SCO_CONTRACTS_FEATURE AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/contracts/CMakeLists.txt")
   # Proof trees configure this directory with a subset of the feature folders (check_npc_sdk.py,

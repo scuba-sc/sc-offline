@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Isolated Loadout proof from published stable SDK 2.4.0 or an explicitly locked development SDK.
+"""Isolated Loadout proof from a checksum-verified development SDK.
 
 Public consumer sources and authored/catalogued identifiers only. Exercises actual
 module callbacks, existing linked workflows and private-dependency controls. No game.
@@ -13,8 +13,9 @@ import shutil
 import sys
 
 sys.dont_write_bytecode = True
-from check_inspector_sdk import (SDK_VERSION, SDK_SHA256, contained, explicit_preflight_pin,
-                                 run, trace_posix, trace_windows, verify_extract)
+from check_inspector_sdk import (add_sdk_proof_options, add_windows_toolchain_options, windows_cmake_args,
+                                 contained, sdk_identity, linux_clang_sanitizer_options, run, trace_posix,
+                                 trace_windows, verify_extract)
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -23,16 +24,17 @@ def main(args):
     work = args.work.resolve()
     if contained(work, ROOT):
         raise AssertionError('Loadout proof must live outside the product checkout')
-    pin = explicit_preflight_pin(args)
+    identity = sdk_identity(args)
     work.mkdir(parents=True, exist_ok=False)
-    sdk, public = verify_extract(args.archive.resolve(), args.sums.resolve(), work / 'sdk', pin=pin)
-    if args.candidate:
-        print('Explicit unpublished development compatibility preflight; SHA-256 ' + pin[1])
+    sdk, public = verify_extract(args.archive.resolve(), args.sums.resolve(), work / 'sdk', identity)
     source = work / 'source'
     (source / 'plugins').mkdir(parents=True)
     shutil.copytree(ROOT / 'plugins/loadout', source / 'plugins/loadout')
+    # slot_catalogue.h uses the shared product-owned picker; copy only this
+    # specific public-consumer helper, not the wider product host tree.
+    shutil.copy2(ROOT / 'plugins/picker.h', source / 'plugins/picker.h')
     (source / 'tools').mkdir()
-    for name in ('loadout_catalogue_test.cpp', 'workflow_module.h'):
+    for name in ('loadout_catalogue_test.cpp', 'workflow_module.h', 'panel_dump.h'):
         shutil.copy2(ROOT / 'tools' / name, source / 'tools' / name)
     (source / 'data').mkdir()
     shutil.copy2(ROOT / 'data/loadout_slots.txt', source / 'data/loadout_slots.txt')
@@ -40,7 +42,7 @@ def main(args):
     configure = ['cmake', '-S', source / 'plugins/loadout', '-B', build,
                  '-DSCO_SDK_INCLUDE_DIR=' + str(sdk / 'include'), '-DSCO_WORKFLOW_TESTS=ON',
                  '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON', '-DSCO_LOADOUT_DEPENDENCY_TRACE=ON']
-    configure += (['-G', args.generator, '-A', 'x64'] if os.name == 'nt'
+    configure += (windows_cmake_args(args) if os.name == 'nt'
                   else ['-G', 'Unix Makefiles'])
     run(configure, work)
     run(['cmake', '--build', build, '--config', 'Release'], work)
@@ -65,7 +67,7 @@ def main(args):
     checker_build = work / 'checker-build'
     configure = ['cmake', '-S', sdk, '-B', checker_build]
     if os.name == 'nt':
-        configure += ['-G', args.generator, '-A', 'x64']
+        configure += windows_cmake_args(args)
     run(configure, work)
     run(['cmake', '--build', checker_build, '--config', 'Release', '--target', 'sco-plugin-check'], work)
     checker = checker_build / ('Release/sco-plugin-check.exe' if os.name == 'nt' else 'sco-plugin-check')
@@ -78,24 +80,19 @@ def main(args):
                   'loadout.cancel -> not_found', 'unload  ok'):
         if token not in checked:
             raise AssertionError('Missing-service checker reply absent: ' + token)
-    # The loadout no-job commands (progress/cancel with no retained job) correctly answer
-    # NOT_FOUND. The published checker only permits OK/UNAVAILABLE for argument-free
-    # commands, so it scored these two as FAILs (a documented checker limitation, kept in
-    # history). The sdk-v2.4.0 checker accepts NOT_FOUND here, so both lanes are a
-    # clean pass; a regression to refused/failed answers still fails the token checks above.
+    # The SDK checker must accept NOT_FOUND for progress/cancel when no job exists.
     failures = [line for line in checked.splitlines() if line.startswith('FAIL ')]
     if checker_result.returncode != 0 or failures or 'OK: 0 failure(s)' not in checked:
-        raise AssertionError(('Unexpected development checker result:\n' if args.candidate
-                              else 'Unexpected published checker result:\n') + checked)
-    print(('Development' if args.candidate else 'Published stable SDK 2.4.0') +
-          ' SDK checker: expected no-job results accepted; clean pass')
+        raise AssertionError('Unexpected development SDK checker result:\n' + checked)
+    print('Development SDK checker: expected no-job results accepted; clean pass')
     if os.name != 'nt':
         sanitized = work / 'sanitizer-build'
+        sanitizer_options = linux_clang_sanitizer_options(build, work)
         run(['cmake', '-S', source / 'plugins/loadout', '-B', sanitized,
              '-DSCO_SDK_INCLUDE_DIR=' + str(sdk / 'include'), '-DSCO_WORKFLOW_TESTS=ON',
              '-DCMAKE_CXX_FLAGS=-fsanitize=address,undefined -fno-omit-frame-pointer',
              '-DCMAKE_SHARED_LINKER_FLAGS=-fsanitize=address,undefined',
-             '-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address,undefined'], work)
+             '-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address,undefined', *sanitizer_options], work)
         run(['cmake', '--build', sanitized], work)
         print(run(['ctest', '--test-dir', sanitized, '--output-on-failure', '-V'], work).stdout)
         cpp = source / 'plugins/loadout/loadout.cpp'
@@ -155,16 +152,9 @@ def main(args):
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--archive', type=Path, required=True)
-    parser.add_argument('--sums', type=Path, required=True)
-    parser.add_argument('--work', type=Path, required=True, help='New directory outside checkout')
-    parser.add_argument('--sdk-version', default=SDK_VERSION)
-    parser.add_argument('--sdk-sha256', default=SDK_SHA256)
-    parser.add_argument('--candidate', action='store_true', help='Explicit unpublished preflight archive')
-    parser.add_argument('--archive-sha256', help='Required independent locked SHA-256 with --candidate')
-    parser.add_argument('--sdk-source', help='Exact full Core source commit for candidate')
-    parser.add_argument('--sdk-profile', help='Candidate SDK profile (legacy)')
+    add_sdk_proof_options(parser)
     parser.add_argument('--generator', default='Visual Studio 18 2026')
+    add_windows_toolchain_options(parser)
     return parser.parse_args(argv)
 
 

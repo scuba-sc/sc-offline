@@ -1,73 +1,42 @@
 # sc-offline
 
-**An offline Star Citizen mod, built on [sco-core](https://github.com/scuba-sc/sco-core).**
+**An offline mode for Star Citizen: a launcher, a mod and an in-game menu.**
 
 [![Latest release](https://img.shields.io/github/v/release/scuba-sc/sc-offline?style=flat-square&label=release&color=2ec4d6)](https://github.com/scuba-sc/sc-offline/releases/latest)
 [![Build](https://img.shields.io/github/actions/workflow/status/scuba-sc/sc-offline/build.yml?branch=main&style=flat-square&label=build)](https://github.com/scuba-sc/sc-offline/actions/workflows/build.yml)
 [![License: GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-f0851f?style=flat-square)](LICENSE)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?style=flat-square&logo=discord&logoColor=white)](https://discord.gg/NJKeVfYCCC)
 
-sc-offline brings the launcher, offline game session and mod interface together. It is also a reference consumer of the sco-core SDK: a real product built on the same public contracts available to other plugin authors.
+[**Download**](https://github.com/scuba-sc/sc-offline/releases/latest) · [**Discord**](https://discord.gg/NJKeVfYCCC) · [**Features and status**](docs/features.md) · [**Changelog**](CHANGELOG.md) · [**Issues**](https://github.com/scuba-sc/sc-offline/issues)
 
-[**Download**](https://github.com/scuba-sc/sc-offline/releases/latest) · [**Discord**](https://discord.gg/NJKeVfYCCC) · [**SDK documentation**](https://scuba-sc.github.io/sco-core/) · [**Changelog**](CHANGELOG.md) · [**Issues**](https://github.com/scuba-sc/sc-offline/issues)
+> [!IMPORTANT]
+> **Released:** [v0.7.7](https://github.com/scuba-sc/sc-offline/releases/tag/v0.7.7) is the latest stable release. [v0.8.0-rc.1](https://github.com/scuba-sc/sc-offline/releases/tag/v0.8.0-rc.1) and [v0.8.0-rc.2](https://github.com/scuba-sc/sc-offline/releases/tag/v0.8.0-rc.2) are tester pre-releases, not offered on the `stable` channel. **In development:** this guide describes the 0.8 launcher line on Core SDK 2.5.0. Read the [SDK coordinates](docs/sdk-candidate.md) from your checkout before using that line's build instructions. The development line is not a new download, a final 0.8.0 release, or an in-game test result. See [Status](docs/status.md).
+
+sc-offline lets you play Star Citizen offline with a mod. The launcher starts the game with the mod loaded and takes the mod out again when the game closes. In game, press **M** for a menu with ships, characters, gear, saved positions and other single-player tools.
 
 > [!WARNING]
-> Using this mod may breach the Star Citizen EULA and Terms of Service, and it may get your account banned. Use it only offline, never on Cloud Imperium Games' servers. You are responsible for your own account. Before returning online, close the game and [check cleanup](#go-back-online).
+> Using this mod may breach the Star Citizen EULA and Terms of Service, and it may get your account banned. Use it only offline, never on Cloud Imperium Games' servers. You are responsible for your own account. Before going online again, close the game and [check cleanup](#go-back-online).
 
-## Built with sco-core
+## What you need
 
-The project separates the **product**, the **framework** and its **extensions**:
+- Your own installed copy of Star Citizen. Check the [release notes](https://github.com/scuba-sc/sc-offline/releases) for the build your download was checked against. The development line targets game build **4.10.200.58746**; the check is static, not a gameplay result.
+- 64-bit Windows. Linux through Wine is [experimental](docs/linux.md).
 
-| Layer | Responsibility |
-| --- | --- |
-| **sc-offline** | The launcher, `dinput8.dll` bootstrap, configuration and menu shell. It connects the game session to the framework and packages the product. |
-| **sco-core** | The shared runtime: plugin loading, commands, events, services, settings, storage and UI contracts. Its Star Citizen game pack owns the shared game-integration layer. |
-| **Feature plugins** | Independently built modules that use public SDK services rather than depending on the product's private internals. |
+## Install and start
 
-This keeps reusable infrastructure in sco-core and product behavior in sc-offline. When a plugin needs a missing capability, the intended path is to add the SDK contract/provider in sco-core, then consume it here—not introduce another private implementation in the plugin.
+1. Download the product ZIP, not GitHub's source-code ZIP. For stable, use the [v0.7.7 release page](https://github.com/scuba-sc/sc-offline/releases/latest) and its instructions. For the 0.8 launcher, use the [v0.8.0-rc.2 pre-release](https://github.com/scuba-sc/sc-offline/releases/tag/v0.8.0-rc.2); the following steps describe that package.
+2. Extract it into its own folder and keep the files together.
+3. Close the game, open **`sc-offline.exe`** and click **Play**. Windows asks for administrator rights once, for the [PC changes](docs/launcher.md#pc-changes) that cut the game's network while you play.
+4. Wait for the game window. The launcher holds the game while the mod starts, so this takes about 15 seconds, and 3 minutes at the most.
+5. In game, press **M**.
 
-**The migration is ongoing.** External plugins already follow this boundary; remaining host-side feature engines and exceptions are documented in the [architecture](docs/architecture.md) and [verification status](docs/status.md). This is a reference consumer in development, not a claim that every legacy path has been externalized.
+If `sc-offline.exe` does not start or fails on your PC, run **`sc-offline-classic.exe`** from the same folder. It is the older launcher and takes the same commands ([details](docs/launcher.md#the-classic-launcher)).
 
-### From SDK contract to installed plugin
-
-The development loop follows the [sco-core SDK build/check/install guide](https://github.com/scuba-sc/sco-core/blob/main/sdk/README.md) and its [SDK → MCP → plugin tutorial](https://github.com/scuba-sc/sco-core/blob/main/docs/sdk-mcp-tutorial.md):
-
-1. **Discover the contract.** Read the API catalogue or query sco-core-mcp for service versions, capabilities, ownership and lifecycle requirements before writing a consumer.
-2. **Build against the SDK.** Verify a published SDK archive and compile external plugins against its public headers in an isolated build, without product-private include paths.
-3. **Check the module.** Use `sco-plugin-check` and focused module fixtures to exercise registration, missing services and cleanup. Synthetic checks are development evidence, not gameplay validation.
-4. **Install as a folder.** Package the module with its `plugin.ini` under `data/plugins/<id>/`, then enable and validate it in the matching Windows host.
-
-The **host and plugin builds are separate**: this repository builds the Windows host from the source revision pinned in `external/sco-core`; plugin SDK archives supply the external consumers. sco-core also publishes a separate [host-source kit](https://github.com/scuba-sc/sco-core/blob/main/docs/host-source-sc.md). Host, SDK package, plugin ABI and individual plugin versions are separate coordinates.
-
-For the actual commands and worked examples, start with [sc-offline's SDK workflows](docs/sdk-workflows.md). For a source build, follow [Build](docs/build.md).
-
-## Quick start
-
-You need your own installed copy of Star Citizen and **64-bit Windows**. Linux through Wine is [experimental](docs/linux.md).
-
-1. Download **`sc-offline-<version>.zip`** from [Releases](https://github.com/scuba-sc/sc-offline/releases/latest), not GitHub's source-code zip.
-2. Extract it into its own folder and keep the files together. Do not copy the DLL into the game folder yourself.
-3. Close the game, open **`sc-offline.exe`** normally and click **Play**. Approve the setup helper's administrator prompt.
-4. Let initialization finish. The launcher holds the game at its first instruction while the mod starts (up to 60 seconds by design), so a pause of roughly 15 seconds before the game window appears is expected. Then **M** is meant to open the menu in game; opening the menu has **not been confirmed in game** on a current release ([Status](docs/status.md)).
-
-Use the launcher's **Plugins** page to manage extensions. Feature availability depends on the release, game build and enabled services; see [Features](docs/features.md) and [Status](docs/status.md), rather than assuming `main` and a downloaded release are identical.
-
-## What has actually been run
-
-**Development startup is unavailable.** The native reader and worker exclusion and drain required for safe activation are not yet proven. This draft refuses native startup and installs no startup hook. It is not a playable build.
-
-Read this before relying on any feature description. Only the owner runs the game; a green build, a synthetic check or a resolved signature is never a game result.
-
-- **Observed in game (once or twice, startup only):** v0.7.8.1 offline startup on two Windows PCs: offline evidence line clear, every offline patch applied, signatures resolved, plugins loaded, the game loading into the universe. Play beyond loading in, the menu and every feature below are **not verified in game**.
-- **Checked on a development machine only:** the external plugins build against published SDK archives and pass the SDK's plugin checker with no game services. That is a build and contract check, not gameplay.
-- **Historical Linux report:** sc-offline 0.7.0 was reported played offline with game 4.10.193 on one Bazzite/LUG Helper Wine setup. [The exact tuple and limits](docs/linux.md#historical-observation) are recorded separately; the current stable SDK 2.4.0 host and plugins have no Wine game run.
-- **Current pins:** the embedded host uses sco-core source `6106fa3639cbcc28f78a1ded8de2707de019f4d3`; standalone plugins use the published SDK 2.4.0 stable archive (`sdk-v2.4.0`, `sco-sdk-2.4.0.zip`, SHA-256 `0df4995624e9b094d24e9c5534b1ea7357f517c83a0a8c8ed6ad7d4d475afcbc`). The separate host-source kit's digest is recorded for explicit development overrides in [SDK coordinates](docs/sdk-candidate.md); the default host builds from the gitlink. Plugin ABI 1.1 and the Star Citizen game pack 0.8.0 remain unchanged. In-game acceptance is unverified; native startup remains refused.
-
-Details and the list of owed in-game checks: [Status](docs/status.md).
+Testing an upgrade from 0.7.x? Follow [Release candidates](docs/launcher.md#release-candidates) to opt in or install the candidate separately, and to go back to stable. `sc-offline.exe report` (or **Settings > Create report**) prepares status and redacted logs to attach to an [issue](https://github.com/scuba-sc/sc-offline/issues/new/choose).
 
 ## Go back online
 
-The launcher records its session changes and arranges cleanup when the game exits. After a crash or power loss, **close the game**, check **Status**, and use **Uninstall** if anything remains. Check again before returning online.
+The launcher undoes its changes when the game closes. After a crash or power loss, close the game, then press **Repair** in the launcher window, or run:
 
 ```powershell
 .\sc-offline.exe status
@@ -75,32 +44,68 @@ The launcher records its session changes and arranges cleanup when the game exit
 .\sc-offline.exe status
 ```
 
-**Green** means the mod is out of the game folder and the launcher's recorded PC changes are undone. It describes tracked local state, not account safety or unrelated manual changes. Keep the default protections enabled; [the launcher guide](docs/launcher.md#pc-changes) explains firewall/EAC handling and restoration.
+If the new launcher cannot do it, `.\sc-offline-classic.exe uninstall` reads the same `%ProgramData%\sc-offline\pc-changes.txt` record and undoes the same changes.
+
+A green status means the mod is out of the game folder and the recorded PC changes are undone. It says nothing about your account or about changes you made by hand. [PC changes](docs/launcher.md#pc-changes) lists each one.
+
+## What works
+
+[Status](docs/status.md) is the one page that says what was run in game and what was not. Read it before you rely on a feature. [Features](docs/features.md) says what each part is for.
+
+## Which menu
+
+The default in-game menu is the **classic** menu. In `sc-offline.ini` that is `menu = imgui`. A **new** menu is optional: choose **New** under **Settings > In-game menu** in the launcher window, or set `menu = rust`. It works only with `sc-offline.exe`, it has not been run in game ([Status](docs/status.md#ships-in-080-but-not-run-in-game)), and the change takes effect on the next **Play**. [Why there are two game DLLs](docs/decisions.md#2026-11-18-two-game-dlls).
+
+## What is in the folder
+
+| File | What it is |
+| --- | --- |
+| `sc-offline.exe` | The launcher. Start here. |
+| `sc-offline-classic.exe` | The older launcher, for when the new one fails. |
+| `sc-offline.ini` | Your settings. |
+| `sc_offline_menu.dll` | The new in-game menu. Loaded only when `menu = rust`. |
+| `dinput8.dll` | The mod with the classic menu. The launcher puts it in the game folder for you. |
+| `dinput8-rust-menu.dll` | The mod with the hook for the new menu. The launcher uses it only when `menu = rust`. |
+| `data` | Lists, saves, logs and the plugins in `data/plugins`. |
+| `docs` | These pages. |
+| `sc-offline.sh` | Starts the launcher under Wine on Linux. |
+| `manifest.json` | The list of files the updater checks. |
+| `README.md`, `CHANGELOG.md`, `LICENSE`, `THIRD_PARTY_NOTICES.md` | Notes and licences. |
+
+You can ignore both game DLLs. Do not copy them into the game folder by hand.
 
 ## Troubleshooting
 
-Start through `sc-offline.exe`, and turn **NVIDIA Smooth Motion off** for Star Citizen if you use an NVIDIA GPU. For a bug report, include the mod version, game build and matching `data/launcher.log`, `data/mod.log` and `Game.log`; review logs for personal information before posting. See [launcher guidance](docs/launcher.md) or [open an issue](https://github.com/scuba-sc/sc-offline/issues/new/choose).
-
-Build success and resolved signatures do not establish gameplay correctness. Outstanding Windows/in-game checks are recorded in [Status](docs/status.md).
+Start through `sc-offline.exe`. If you use an NVIDIA GPU, turn **NVIDIA Smooth Motion off** for Star Citizen. For a bug report, include the mod version, the game build, and `data/launcher.log`, `data/mod.log` and `Game.log`. Read the logs for personal information before you post them. [Open an issue](https://github.com/scuba-sc/sc-offline/issues/new/choose) or see the [launcher guide](docs/launcher.md).
 
 ## Documentation
 
-| Start here | Covers |
+| Page | Covers |
 | --- | --- |
-| [SDK guide](https://github.com/scuba-sc/sco-core/blob/main/sdk/README.md) · [SDK reference](https://scuba-sc.github.io/sco-core/) | Public contracts, tools, examples and plugin development |
-| [SDK workflows](docs/sdk-workflows.md) · [Build](docs/build.md) | Build, check and install consumers; build the Windows host |
-| [Architecture](docs/architecture.md) · [Status](docs/status.md) | Layer boundaries, migration progress and verification limits |
-| [Launcher](docs/launcher.md) · [Linux](docs/linux.md) | Setup, configuration, updates, recovery and experimental Wine support |
-| [Features](docs/features.md) · [Data files](docs/data-files.md) | User-facing capabilities, catalogs and saves |
+| [Launcher](docs/launcher.md) · [Linux](docs/linux.md) | Commands, settings, updates, recovery, Wine |
+| [Features](docs/features.md) · [Status](docs/status.md) | What each feature does, and what has been run |
+| [Data files](docs/data-files.md) · [Capabilities](docs/capabilities.md) | Lists, saves, environment variables, capability switches |
+| [Plugin UI](docs/plugin-ui.md) · [Pickers](docs/pickers.md) · [Localization](docs/localization.md) | Menu pages, hotkeys, catalogs, launcher language |
+| [AI agents](docs/ai-agents.md) | Connect Claude, Codex, Cursor or VS Code to your install (`sc-offline.exe mcp`) |
+| [Architecture](docs/architecture.md) · [Decisions](docs/decisions.md) | How the layers fit, and why |
 
-Offline play is the scope: no connection to CIG servers or online services, no anti-cheat bypass, no telemetry and no account or entitlement changes (see [CONTRIBUTING](CONTRIBUTING.md) and [SECURITY](SECURITY.md)). Optional co-presence lives separately in [sc-mp](https://github.com/scuba-sc/sc-mp); it and the optional [cross-game bridges](docs/bridges.md) are excluded from the standard release.
+## For plugin developers
+
+sc-offline is the reference consumer of the sco-core SDK. Reusable infrastructure lives in sco-core and product behavior here. When a plugin needs something the SDK lacks, add the contract and provider in sco-core and consume it here.
+
+- Start with the [SDK guide](https://github.com/scuba-sc/sco-core/blob/main/sdk/README.md), the [SDK reference](https://scuba-sc.github.io/sco-core/) and the [SDK to plugin tutorial](https://github.com/scuba-sc/sco-core/blob/main/docs/sdk-mcp-tutorial.md).
+- With the [SDK 2.5.0 source-build workflow](docs/sdk-candidate.md#sdk-250-development-line), [Build](docs/build.md) uses Core at the `external/sco-core` gitlink. `python tools/update_core.py` moves that pin and regenerates the launcher facts; `SCO_CORE_DIR` selects another local Core for a build without moving the pin. [SDK workflows](docs/sdk-workflows.md) shows how to build a public development kit from the same source for standalone plugins.
+- A plugin is a folder, `data/plugins/<id>/`, with a `plugin.ini`. The host, source SDK, development kit, plugin ABI and each plugin have separate version identities.
+- The Creative plugin lives in its own repository, [`sc-creative`](https://github.com/scuba-sc/sc-creative), carried as the `external/sc-creative` submodule.
+
+Offline play is the scope. There is no connection to CIG servers, no anti-cheat bypass, no telemetry and no account or entitlement changes ([CONTRIBUTING](CONTRIBUTING.md), [SECURITY](SECURITY.md)). Co-presence lives in [sc-mp](https://github.com/scuba-sc/sc-mp), and the optional [bridges](docs/bridges.md) are separate. Neither is in the release.
 
 ## Credits and license
 
 Based on **ChrisWareOffline 0.9.0-rc1** by **Chris Ware and cloudyyrust**. Maintained independently by **scubamount**, without endorsement from the original authors. Dated modifications: [CHANGELOG.md](CHANGELOG.md).
 
-sc-offline's own code is **GPL-3.0-only** ([LICENSE](LICENSE)); third-party code retains its own licenses ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). Contributions: [CONTRIBUTING.md](CONTRIBUTING.md). Security reports: [SECURITY.md](SECURITY.md).
+sc-offline's own code is **GPL-3.0-only** ([LICENSE](LICENSE)). Third-party code keeps its own licenses ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). Contributions: [CONTRIBUTING.md](CONTRIBUTING.md).
 
-AI was used in a limited way to make this project.
+AI coding assistants helped write parts of this project. [AGENTS.md](AGENTS.md) holds the rules they follow.
 
 This project is not affiliated with, endorsed by, or sponsored by Cloud Imperium Games or Roberts Space Industries. Star Citizen is a trademark of Cloud Imperium Games.

@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Sources for licence files that the named crates.io archives omitted. Each entry binds the
+# exact archive SHA-256 from Cargo.lock to the upstream file bytes. The generator does not
+# substitute generic SPDX text or fetch licence files for other versions.
+
+[[source]]
+# accesskit 0.25.2: .cargo_vcs_info.json records this revision; src/lib.rs refers to all three files.
+base_url = "https://raw.githubusercontent.com/AccessKit/accesskit/f3026222559c7f5f46d8f25cb7404de68eb149f0"
+[source.archives]
+"accesskit 0.25.2" = "4e883d1d28c5fd5568c79ed2d2bd48d9f2fd3945c8974ed0f53690ceddb051be"
+[source.files]
+LICENSE-MIT = "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+LICENSE-APACHE = "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+"LICENSE.chromium" = "845022e0c1db1abb41a6ba4cd3c4b674ec290f3359d9d3c78ae558d4c0ed9308"
+
+[[source]]
+# The egui 0.37.0 release tag points to this revision. The same two licence files are byte-identical
+# at the separately published eframe revision (3c6eb8261c3293ad9c7ea1ed58487e038860ebef).
+base_url = "https://raw.githubusercontent.com/emilk/egui/841a328ba2dd8f6996beb7189ebb7fc00e668a2a"
+[source.archives]
+"ecolor 0.37.0" = "31bcbef0d4263a63eb32c4834e5d711613035ce1333468e107d928923e21e6e2"
+"eframe 0.37.0" = "9c5642501a65ca657d05f00c643a5c14ff2346cb3818032bfe23d58e1f8e5f84"
+"egui 0.37.0" = "bec9144f49b7a28b5f395d3147e325b4fe3e77ba686eac11d1bdf0a7da3f375f"
+"egui-wgpu 0.37.0" = "0309cbe1febed48af5b974e4bcc424b35e9664863a4d402697147b57a488c864"
+"egui-winit 0.37.0" = "e4e449f4c4a2a60c7ccb4ba7fa4078417bfe1f9ddc03b5e05ce75748e33a70de"
+"egui_glow 0.37.0" = "9275ca5cc35a6b7c94e0e8cedf22542f66cb0cf45ed8ab2657c78ff49fec7268"
+"emath 0.37.0" = "e73ce90f54750be8672c02be0743fe47530e6f251e066f0ee2869b59eb297af5"
+"epaint 0.37.0" = "97bac86ae3dde93fc3951e790951caea739ff39a6c89d909cdaf1d9278dbb1bd"
+[source.files]
+LICENSE-MIT = "95ca92f5f8ea5231f1580b3a2a799e8260af3114b900e1def5355a7f44bcf60c"
+LICENSE-APACHE = "8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90"
+
+[[source]]
+# profiling 1.0.18: its packaged README refers to both files, and .cargo_vcs_info.json pins this revision.
+base_url = "https://raw.githubusercontent.com/aclysma/profiling/8271551172eb6fa4cba47369aedd93790c623df9"
+[source.archives]
+"profiling 1.0.18" = "3d595e54a326bc53c1c197b32d295e14b169e3cfeaa8dc82b529f947fba6bcf5"
+[source.files]
+LICENSE-MIT = "c8167fdeeed46d3f244d3f85c5bf998ce889343691c32be2c61a8bc4b5c08333"
+LICENSE-APACHE = "10d30a673cd5e9349bdc02aeb48f14b3386d27d0da32df8f0a555d4aa16aa551"
+
+[[source]]
+# spirv 0.4.0+sdk-1.4.341.0: .cargo_vcs_info.json records this rspirv revision.
+base_url = "https://raw.githubusercontent.com/gfx-rs/rspirv/8afc3d0ac8e158128cd1410bb2e4b4c26ab11bb4"
+[source.archives]
+"spirv 0.4.0+sdk-1.4.341.0" = "d9571ea910ebd84c86af4b3ed27f9dbdc6ad06f17c5f96146b2b671e2976744f"
+[source.files]
+LICENSE = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"

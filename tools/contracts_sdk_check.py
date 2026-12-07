@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """One contracts slice from a checksum-verified SDK, with isolated native-module proof.
 
-Local integrated SDKs are explicitly development evidence, never published-pin or
-Windows/gameplay certification. Reuses established archive and full-dependency gates.
+Development SDK evidence, not native or gameplay certification. Reuses the
+archive identity and full-dependency gates.
 """
 import argparse
 import os
@@ -13,8 +13,8 @@ import shutil
 import sys
 
 sys.dont_write_bytecode = True
-from check_inspector_sdk import (SDK_VERSION, SDK_SHA256, contained, explicit_preflight_pin,
-                                 run, trace_posix, trace_windows, verify_extract)
+from check_inspector_sdk import (add_sdk_proof_options, add_windows_toolchain_options, windows_cmake_args,
+                                 contained, sdk_identity, run, trace_posix, trace_windows, verify_extract)
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -25,11 +25,9 @@ def main(args):
         raise AssertionError('Contracts proof must be outside the host checkout')
     if args.sanitizers and os.name == 'nt':
         raise AssertionError('Sanitizer proof requires POSIX')
-    pin = explicit_preflight_pin(args)
+    identity = sdk_identity(args)
     work.mkdir(parents=True, exist_ok=False)
-    sdk, public = verify_extract(args.archive.resolve(), args.sums.resolve(), work / 'sdk', pin=pin)
-    if args.candidate:
-        print('Explicit unpublished development compatibility preflight; SHA-256 ' + pin[1])
+    sdk, public = verify_extract(args.archive.resolve(), args.sums.resolve(), work / 'sdk', identity)
     source = work / 'source'
     (source / 'plugins').mkdir(parents=True)
     shutil.copytree(ROOT / 'plugins/contracts', source / 'plugins/contracts')
@@ -40,7 +38,7 @@ def main(args):
     configure = ['cmake', '-S', source / 'plugins/contracts', '-B', build,
                  '-DSCO_SDK_INCLUDE_DIR=' + str(sdk / 'include'), '-DSCO_WORKFLOW_TESTS=ON',
                  '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON', '-DSCO_CONTRACTS_DEPENDENCY_TRACE=ON']
-    configure += (['-G', 'Visual Studio 18 2026', '-A', 'x64'] if os.name == 'nt'
+    configure += (windows_cmake_args(args) if os.name == 'nt'
                   else ['-G', 'Unix Makefiles'])
     run(configure, work)
 
@@ -70,13 +68,13 @@ def main(args):
     checker_build = work / 'checker-build'
     command = ['cmake', '-S', sdk, '-B', checker_build]
     if os.name == 'nt':
-        command += ['-G', 'Visual Studio 18 2026', '-A', 'x64']
+        command += windows_cmake_args(args)
     run(command, work)
     run(['cmake', '--build', checker_build, '--config', 'Release', '--target', 'sco-plugin-check'], work)
     checker = checker_build / ('Release/sco-plugin-check.exe' if os.name == 'nt' else 'sco-plugin-check')
     checked = run([checker, folder, '--invoke', 'contracts.status'], work).stdout
     print(checked)
-    for token in ('contracts.status -> unavailable', 'no private fallback', 'OK: 0 failure(s)'):
+    for token in ('contracts.status -> unavailable', 'mobiGlas still work', 'OK: 0 failure(s)'):
         if token not in checked:
             raise AssertionError('Missing-service checker did not refuse: ' + token)
     cpp = source / 'plugins/contracts/contracts.cpp'
@@ -148,18 +146,18 @@ def main(args):
     print('Contracts ' + args.slice + ' SDK proof: PASS (synthetic; not run in game; storage policy pending)')
 
 
-if __name__ == '__main__':
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--archive', type=Path, required=True)
-    parser.add_argument('--sums', type=Path, required=True)
-    parser.add_argument('--work', type=Path, required=True, help='New isolated directory')
-    parser.add_argument('--sdk-version', default=SDK_VERSION)
-    parser.add_argument('--sdk-sha256', default=SDK_SHA256)
-    parser.add_argument('--candidate', action='store_true', help='Explicit unpublished preflight archive')
-    parser.add_argument('--archive-sha256', help='Required locked digest with --candidate')
-    parser.add_argument('--sdk-source', help='Exact full Core source commit for candidate')
-    parser.add_argument('--sdk-profile', help='Candidate SDK profile (legacy)')
+    add_sdk_proof_options(parser)
     parser.add_argument('--slice', choices=('read', 'accept', 'progress', 'script', 'economy', 'metadata'), required=True)
     parser.add_argument('--boundary', action='store_true', help='POSIX boundary negative controls')
     parser.add_argument('--sanitizers', action='store_true', help='POSIX physical-pointer red/green probe')
-    main(parser.parse_args())
+    parser.add_argument('--generator', default='Visual Studio 18 2026',
+                        choices=('Visual Studio 16 2019', 'Visual Studio 17 2022', 'Visual Studio 18 2026'),
+                        help='Windows Visual Studio generator for MSBuild dependency proofs')
+    add_windows_toolchain_options(parser)
+    return parser.parse_args(argv)
+
+
+if __name__ == '__main__':
+    main(parse_args())

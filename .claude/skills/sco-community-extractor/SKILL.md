@@ -40,7 +40,7 @@ Before scanning a single source file, create a working scratchpad file in the re
    - `BuildDateStamp`
 3. Compute or record the **SHA-256 hash of the target `StarCitizen.exe`** binary this build was authored/tested against. (If the binary is unavailable on disk, explicitly record `StarCitizen.exe SHA-256: UNKNOWN`).
 4. Inspect git lineage:
-   - Identify the base `sc-offline` tag/commit (e.g., `v0.7.8`, `v0.7.8.3`) and base `sco-core` SDK version/commit (e.g., `sdk-v2.3.0`).
+   - Identify the base `sc-offline` tag/commit and the actual Core commit: the `external/sco-core` gitlink by default, or the explicit `SCO_CORE_DIR` checkout when overridden. Record `sdk/VERSION` for the source SDK and, if a development kit was used for standalone plugins, its `sdk/DEVELOPMENT_VERSION` separately. A published SDK tag is not a prerequisite; see [SDK coordinates](../../../docs/sdk-candidate.md).
    - Run `git status` and `git diff --stat <base>..HEAD` to measure exact commits, files changed, and insertions/deletions.
    - Check if the `sco-core` submodule or vendor directory has local modifications or `.patch` files.
 

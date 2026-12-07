@@ -1,26 +1,31 @@
-# Tutorial-owned SDK consumers
+# SDK and MCP tutorial sources
 
-Use [sco-core's SDK/MCP tutorial](https://github.com/scuba-sc/sco-core/blob/main/docs/sdk-mcp-tutorial.md) for static discovery, archive build, checking and owner installation/lifecycle steps. Some documentation in the published SDK 2.4.0 archive still reflects earlier RC2 snapshots; use the current release manifest for package identity. The [dated RC2 receipt](rc2-validation.md) records historical MCP evidence, not a stable-release MCP run.
+Copyable plugin sources with their own IDs, plus scripts that prove them against a development SDK built from Core source. For the tutorial itself (static discovery, building from an archive, checking, installing and reloading), use [sco-core's SDK and MCP tutorial](https://github.com/scuba-sc/sco-core/blob/main/docs/sdk-mcp-tutorial.md).
 
-Download the combined `sco-sdk-2.4.0.zip` and `SHA256SUMS` from the [published stable SDK 2.4.0 release](https://github.com/scuba-sc/sco-core/releases/tag/sdk-v2.4.0). The archive SHA-256 is `0df4995624e9b094d24e9c5534b1ea7357f517c83a0a8c8ed6ad7d4d475afcbc`. Verify it and its extracted inventory before running kit code. Copyable tutorial source and the archive proofs can be run outside this checkout:
-
-```sh
-python3 tools/check_sdk_tutorial.py --archive /absolute/path/sco-sdk-2.4.0.zip \
-  --sums /absolute/path/SHA256SUMS --work /absolute/new/path/tutorial-dev
-```
-
-Add `--prepare-only` to copy the source without verifying the archive or running builds. The new `owned-source/plugins/{tutorial_npc,tutorial_inspector}/` contains editable public-SDK code with distinct IDs, commands and exports metadata, plus independently copied fixtures and shared picker header. Neither copy replaces production feature folders or links host registration. Public ABI identifiers remain unchanged. Preserve `LICENSE` when editing or distributing these project-authored sources. The script never moves the product's published SDK pin.
-
-The checker below is pinned to the 2026-10-28 RC2 source (`844e136…`) and is retained to reproduce the dated receipt. Do not run it against the stable archive, whose source is `6106fa…`. A stable-release MCP transcript is not recorded here; use the upstream SDK tutorial for current discovery steps.
-
-The optional transcript command from the historical receipt is:
+Use the commands below with a sc-offline revision that includes the [SDK 2.5.0 source-build workflow](../../docs/sdk-candidate.md#sdk-250-development-line). From the sc-offline checkout root, initialize `external/sco-core` and [check the selected SDK](../../docs/sdk-candidate.md) first. The proof uses the kit built from that Core, not an older release download. Both output directories must be new and outside the checkout:
 
 ```sh
-python3 examples/sdk-mcp/check_rc2_mcp.py --sdk /absolute/path/rc2/extracted/sco-sdk-2.4.0 \
-  --transcript /absolute/new/path/rc2-mcp-transcript.jsonl \
-  --scaffold /absolute/new/path/rc2_probe
+assets=/absolute/new/path/sdk-development
+bash tools/ci-dev-sdk-preflight.sh external/sco-core "$assets"
+version=$(cat "$assets/sdk-version.txt")
+python3 tools/check_sdk_tutorial.py --archive "$assets/first/sco-sdk-$version.zip" \
+  --sums "$assets/first/SHA256SUMS" --work /absolute/new/path/tutorial-dev \
+  --sdk-version "$version" --sdk-sha256 "$(cat "$assets/sdk-sha256.txt")" \
+  --sdk-source "$(cat "$assets/core-source.sha")" --sdk-profile legacy
 ```
 
-The optional transcript contains full requests and replies, including generated code. The optional scaffold directory is created and populated, but not built. Review its files before using the kit's CMake check target. This historical check is pinned to RC2's combined kit; it is not an archive authentication step or a live-host check.
+Add `--prepare-only` to copy the source without verifying the archive or building. The copy script reads and writes UTF-8 explicitly.
 
-The [receipt](rc2-validation.md) records real published-archive and synthetic results, including the Linux toolchain setup used for the full tutorial proof. Windows/MSVC, game install/reload/cleanup and runtime MCP are **not verified**. Not run in game.
+The copy goes to `owned-source/plugins/{tutorial_npc,tutorial_inspector}/`: editable code against the public SDK, with its own IDs, commands and export metadata, and its own copies of the fixtures and the shared picker header. Neither copy replaces a production plugin folder or links to host registration. Public ABI identifiers are unchanged. Keep `LICENSE` when you edit or distribute these sources.
+
+## Checking the earlier snapshot
+
+`check_rc2_mcp.py` reproduces the check against the 2026-10-28 SDK snapshot (source `844e136...`). The validation receipt is kept outside this repository. Do not run the script against the 2.4.0 archive, whose source is `6106fa...`. No MCP transcript against 2.4.0 is recorded here. Use the upstream tutorial for current discovery steps.
+
+```sh
+python3 examples/sdk-mcp/check_rc2_mcp.py --sdk /absolute/path/rc2/extracted/sco-sdk-2.4.0   --transcript /absolute/new/path/rc2-mcp-transcript.jsonl   --scaffold /absolute/new/path/rc2_probe
+```
+
+The transcript holds full requests and replies, including generated code. The scaffold folder is created and filled but not built. Read its files before you use the kit's CMake check target. The check is not an archive authentication step or a live-host check.
+
+The archived receipt covers checks on real archives and synthetic fixtures, including the Linux toolchain setup for the full tutorial proof. Windows and MSVC, game install, reload and cleanup, and runtime MCP were not verified, and none of it has been run in game ([status](../../docs/status.md)).

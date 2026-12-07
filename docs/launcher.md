@@ -1,313 +1,251 @@
 # The launcher: `sc-offline.exe`
 
-The launcher starts the game with the mod and takes the mod out again when the game closes. Source: `launcher/launcher.cpp`.
+The launcher starts the game with the mod and takes the mod out again when the game closes. The 0.8 line introduces the Rust `sc-offline.exe`, with the older `sc-offline-classic.exe` beside it as a [fallback](#the-classic-launcher). Both read the same `sc-offline.ini`, the same `data` folder and the same `%ProgramData%\sc-offline\pc-changes.txt` record. Stable is still v0.7.7; see [Release candidates](#release-candidates) for the published 0.8 builds and [SDK coordinates](sdk-candidate.md) for the development line.
+
+The new launcher's `play` command and the steps it takes with administrator rights have not been run in the real game. [Status](status.md#ships-in-080-but-not-run-in-game) says what was run. The maintainer's game sessions used the classic launcher.
 
 ## Commands
 
 ```text
-sc-offline.exe [play|install|uninstall|status|update|help] [--game <folder>] [--dry-run] [--skip-eac-check]
+sc-offline.exe [play|install|uninstall|status|mcp|update|stop|report|plugins|help] [--game <folder>] [--dry-run] [--skip-eac-check] [--game-log] [--end] [--no-game-log]
 ```
 
 | Command | What it does |
 | --- | --- |
-| `play` | The default from a terminal (a double-click opens the [window](#the-window)). Copies the mod in, starts the game, takes the mod out when the game closes. |
-| `install` | Copies the mod in and leaves it there, for starting the game some other way. Run `uninstall` before going online. |
-| `uninstall` | Takes the mod out, puts back anything it replaced, and undoes leftover [PC changes](#pc-changes). Refuses while the game is running. |
-| `status` | Runs the checks below and changes nothing. |
-| `update` | Checks GitHub for a newer sc-offline and offers to install it; see [Updates](#updates). |
-| `help` | Prints the usage. |
+| `play` | The default from a terminal. A double-click opens the [window](#the-window). Copies the mod in, starts the game, takes the mod out when it closes. |
+| `install` | Copies the mod in and leaves it there, for starting the game some other way. Run `uninstall` before going online. The window has no Install button. |
+| `uninstall` | Takes the mod out, puts back what it replaced, and undoes leftover [PC changes](#pc-changes). Refuses while the game runs. The window's **Repair** button runs it. |
+| `status` | Runs the [checks below](#checks-it-runs-every-time). It only reads: it writes no file, changes nothing, opens no folder picker and makes no network request. If it cannot find the game folder it says so. |
+| `mcp` | A read-only server that lets an [AI agent](ai-agents.md) see status, plugins, log tails and `sc-offline.ini`. `Game.log` is served only with `--game-log`, because it can hold account names. |
+| `update` | Checks GitHub for a newer sc-offline and offers to install it ([Updates](#updates)). `--check` only checks, `--yes` does not ask, `--prerelease` also offers test builds. The binary accepts these three flags, but `sc-offline.exe help` does not list them. |
+| `stop` | Asks the running game of this install to close, like the window's Stop ([below](#stop)). Exit `0` when it closed or nothing was running, `1` when the game folder is unknown or the game is still running. `--end` ends the process if it is still open a minute later. |
+| `report` | Writes a [problem report](#problem-report-on-request) into `data\reports`: the status check and the logs in one zip, with your names replaced. It only reads the game folder and sends nothing. `--no-game-log` leaves `Game.log` out. The window's **Create report** button runs it. |
+| `plugins` | Manages the plugins in `data\plugins` ([Plugin commands](#plugin-commands)). |
 
 | Option | Meaning |
 | --- | --- |
-| `--game <folder>` | Your `Roberts Space Industries`, `StarCitizen`, channel or `Bin64` folder. Overrides `game =` in `sc-offline.ini`. |
-| `--dry-run` | Prints every step it would take, then stops. Nothing is copied, deleted or started. |
+| `--game <folder>` | Your `Roberts Space Industries`, `StarCitizen`, channel or `Bin64` folder. Overrides `game =` in the ini. |
+| `--dry-run` | Prints every step it would take and stops. Nothing is copied, deleted or started. |
 | `--skip-eac-check` | Don't stop when Easy Anti-Cheat looks active. |
-| `--window` | Open the window from a terminal, or under Wine/Proton. |
-| `--console` | Double-clicked: run `play` in the console instead of opening the window. |
 
-Exit codes: `0` ok · `1` error · `2` Easy Anti-Cheat is active · `3` the game is running. The helper's own codes, in `launcher.log`: `5` a PC change failed.
+`help` prints the usage. Exit codes: `0` ok, `1` error, `2` Easy Anti-Cheat is active, `3` the game is running. A PC change that fails is exit `1` too: the launcher prints "the helper failed" with the elevated helper's own code (`5` for a PC change) and `data\launcher.log` has the details. Everything the launcher prints also goes to `data\launcher.log`, except for `status`. Each run starts a new file and keeps the previous one as `launcher.log.1`.
 
-Everything the launcher prints also goes to `data\launcher.log` (rewritten each run; the helper appends to it).
+### Plugin commands
+
+`sc-offline.exe plugins` works on `data\plugins` the way the game reads it. Each command refuses while the game runs and takes effect at the next game start.
+
+- `plugins list [--json]` shows each plugin, its details and whether it is on. `enable <id>` and `disable <id>` do what the window's switch does.
+- `install <folder|zip>` takes a folder or a `.zip` with a `plugin.ini` inside. The plugin lands **off**; turn it on with `enable`. A native plugin (a DLL) runs its own code inside the game, so install only plugins you trust. `--replace` replaces a plugin with the same id. `remove <id>` deletes one, and `--purge` also deletes its saved settings.
+- `settings <id> [name=value ...]` shows a plugin's settings and their saved values. With `name=value` words it saves them. `--reset` goes back to the defaults. A value that does not fit writes nothing.
+- **The `plugins catalogue` commands do nothing yet, because no plugin catalogue is published.** The launcher accepts only a list signed with a key it was built with, and this release has none. The commands say "no catalogue is published for this build yet", and so does the window's Catalogue tab. Add plugins with `install` instead.
 
 ## The window
 
-A double-click (no arguments, the exe's own console) opens a 720×328 window instead of the console run. It is
-drawn with ImGui on Direct3D 11 (the vendored `src/third_party/imgui`, the copy the mod's menu uses). If
-Direct3D 11 isn't available, it says so and tells you to run `sc-offline.exe play` from a terminal. Under Wine the
-console run stays the default; `--window` opens the window anyway.
+A double-click opens the window. It speaks English and Russian (**Language** on the Settings page; Auto follows Windows). If it cannot open, run `sc-offline.exe play` from a terminal. Under Wine the console run is the default, and `--window` opens the window anyway. After a double-click, `--console` runs `play` in the console instead. The sidebar has five pages.
 
-The sidebar has three pages:
+**Home** shows the verdict with **Play** beside it, the smaller actions under them, and your status below. The window is dark whatever theme Windows uses.
 
-- **Home**: the *Launcher* list (**Play**, **Status**, **Update**, **Install**, **Uninstall**) with one button below it
-  for the picked row, and the *Status* banner. Each command runs `sc-offline.exe <command>` as a hidden child with
-  `SC_OFFLINE_GUI=1`, so the window and the CLI share one code path. The child's `[y/N]` questions turn the button
-  into **Yes** / **No** (or press Y / N). Commands are disabled while one runs and while the game runs (except
-  **Status**); **Uninstall** only when something is left to undo.
-- **Plugins**: see [below](#the-plugins-page).
-- **Output**: what the running command prints, with a **Copy** button. **Status** and **Update** switch to it.
+- **Play** and **Update** run the same commands as the terminal. Their questions appear on the **Output** page with a button for each answer (or press Y or N), and the taskbar button flashes when one is waiting. A question nobody answers takes its default (no, keep) when the command ends. Both buttons are disabled while a command or the game runs.
+- **Repair banner.** When a crash left PC changes behind, a banner lists them and offers **Repair: undo PC changes**, which runs `uninstall`.
+- **Build check.** Under **Game**, the window says how your game build stands to the build this release was checked on: the same build, an earlier one from Core's list, or one nobody checked (a newer patch, a hotfix, a test channel). Nothing is refused on the answer. On a build nobody checked the mod usually still starts, and each feature whose code moved turns itself off; `data\mod.log` has a `[core] signatures:` line with the count and a `[core] MISSING` line for each one. "Checked" means a static check of the game's executable, not an in-game run ([Status](status.md)). The terminal's `status` does not print this line yet.
+- **Status panel.** The same checks as `status`: game folder and build, whether the mod is installed, PC changes left over, whether the network is blocked while you play, Easy Anti-Cheat, how many plugins are on, and the SDK version. It refreshes by itself. The line above the rows says **Safe to go online**, **Not safe to go online** (with what is left), or **Game folder not known yet**.
 
-The top bar has the **Discord** switch (the Discord plugin, `data\plugins\discord`, used from the next Play), **Settings**
-(opens `sc-offline.ini` in Notepad), **Logs** (opens `data`), minimize and close. Drag the empty part of the bar to
-move the window.
+  With the SDK 2.5.0 source-build workflow, Home displays the source SDK (`sdk/VERSION`) from the Core used for the launcher build. Plugin compatibility uses that Core's plugin API major and minor, not the SDK label or the sc-offline version. See [SDK coordinates](sdk-candidate.md).
 
-The banner uses only cheap checks: the game folder from `game =` or `data\game-path.txt`, the
-`sc-offline.installed` marker or sc-offline's `dinput8.dll` in Bin64, and `%ProgramData%\sc-offline\pc-changes.txt`.
-It refreshes every 1.5 seconds, including while **Play** is running, and after every command. Hover it for the
-detail:
+**Output** shows what the running command prints, with a **Copy** button. **Plugins** is described [below](#the-plugins-page). **Capabilities** lists the [capability switches](#capability-switches-in-sc-offlineini) as toggles; a change applies at the next Play.
 
-- **Safe to go online**: nothing of the mod is in Bin64 and no PC changes are left;
-- **Not safe to go online** / **yet**: the game is running, or it lists what is left;
-- **Game folder not known yet**: click **Status** or **Play** to find it.
+**Settings** has **Repair: undo PC changes**, **Game logs after a session**, **Language**, **In-game menu** (**Classic**, or **New**, which has not been run in game), **Plugins** on or off, **Check for updates**, **Create report** (with **Open the reports folder**), **Edit sc-offline.ini** and **Open folder**. They are read-only while the game or a command runs, except **Create report**, which only reads and also works while the game runs. Browse (the folder picker, also shown when no game is found) and the restart after an update have not been run in game.
 
-After **Update** applies a new version, the window restarts itself. With any argument, the console run is
-unchanged.
+### Stop
+
+While the game runs, **Play** becomes **Stop**, which closes the game in steps:
+
+1. If the mod is loaded, the launcher asks it to do what a normal quit does: save your wallet, close the private session and tell the plugins the game is exiting. The button shows **Saving...** for up to 10 seconds. If the mod does not answer, the window says so and goes on without the save.
+2. The launcher asks this install's `StarCitizen.exe` windows to close. It never touches another install.
+3. The `play` that started the game keeps waiting, so the usual cleanup runs when the game exits: the mod comes out and the PC changes are undone.
+4. If the game is still running after 60 seconds, the window asks **End the game process?** **Yes** ends it. **No** leaves it, and you can press **Stop** again. Nothing ends the game by itself.
+
+Closing the game window yourself skips the mod's exit work, so the wallet is not saved.
 
 ### The Plugins page
 
-The page manages `data\plugins\<id>\` the way the host (sco-core) reads it, with no separate list of its own:
+- **List.** Every plugin folder, with its name, version and author. A native plugin shows a warning that it runs its own code. The list refreshes every few seconds.
+- **On and off.** The switch takes effect at the next game start. **Add a plugin** takes a folder or a `.zip`; it lands off, like `plugins install`. The Catalogue tab stays empty until a catalogue is published.
+- **Plugins are off.** The game loads no plugin unless `plugins = on` (the default). When it is off the page says so, and **Turn on** fixes it.
+- **Settings** (the gear, for a plugin that has settings). Edit the values the plugin declares. **Save** keeps them for the next game start. **Reset** goes back to the defaults. The fields are read-only while the game or a command runs.
+- **Reload** only shows a note. Reloading a plugin happens inside the game with `sco.reload`.
+- The `creative` plugin (noclip, god mode, infinite ammo) is **on** by default. Switch it off here if you do not want it.
 
-- **What is listed**: every folder under `data\plugins` that holds a `plugin.ini` (a folder without one is skipped,
-  as the host does), with its `name`, `version` and `author`; `description`, when a plugin adds one, is the
-  tooltip. Folders are rescanned every 3 seconds.
-- **On / off**: the switch creates or deletes an empty file named `disabled` in the plugin's folder. The host
-  reads that marker when the game starts, so a change applies at the next start. The old `data\mods\mod.txt` /
-  `enabled.txt` split is gone: nothing here reads or writes it.
-- **The creative plugin** (`creative`: noclip, god mode, infinite ammo) ships with its `disabled` marker, so it
-  starts **off**: switch it on here (and have `plugins = on`). A self-update copies every file in the release,
-  that marker included, so switch it on again if it is off after an update.
-- **Plugins are off**: the host loads no plugin unless `plugins = on` in `sc-offline.ini` (the default is on).
-  When it is off, the page says so and **Turn on** writes the key.
-- **Settings** (the gear, for a plugin whose `plugin.ini` has a `[settings]` section): edits the values the
-  plugin declared (`bool`, `int`, `float`, `string`, `enum(...)`), checked against the declared range and
-  choices with the host's rules. **Save** writes them where `sco.settings` keeps them: the plugin's own database
-  `data\storage\<id>.db`, table `sco_kv`, key `sco.settings.<name>`, value `<type>:<value>`. **Reset** deletes the
-  kept values, so the defaults apply. The fields are read-only while the game or a command is running: the host reads
-  its settings once, at start, so a write during a session would not be seen and no `settings.changed` would fire.
-  Close the game, edit, start it again. A plugin whose `[settings]` this page can't read is flagged; run
-  `sco-plugin-check` on it.
-- **Reload**: only shows a note. Hot reload runs inside the game, through its `sco.reload` command; the launcher
-  has no channel into the running game to call it.
+### The classic launcher
+
+`sc-offline-classic.exe` is the launcher of 0.7.x, kept as the fallback. Use it if the new launcher does not start, the window does not open, or a step fails on your PC.
+
+- Run it from the same folder with `play`, `install`, `uninstall`, `status` or `mcp`. It has no `stop` or `plugins` command, and it shows its older window when double-clicked.
+- It uses the same ini, `data` folder and PC-change record, so you can switch between the two launchers at any time.
+- **Undo PC changes with it:** `sc-offline-classic.exe uninstall` takes the mod out of the game folder and undoes every change in `%ProgramData%\sc-offline\pc-changes.txt`. It refuses while the game runs. Then `sc-offline-classic.exe status` must show nothing left over. If neither launcher runs, [PC changes](#pc-changes) lists each change so you can undo it by hand.
+- It always installs `dinput8.dll`, the mod with the classic menu. With `menu = rust` you still get the classic menu, and the mod logs one line saying the new menu needs `sc-offline.exe`.
+- **Update only with `sc-offline.exe update`.** Never run the classic launcher's `update`: it would put the old launcher back in place of the new `sc-offline.exe`.
+
+### Updating from 0.7.x
+
+When a full 0.8 release is available, either extract its ZIP into the old folder or run `update` in the 0.7.x launcher. Today, trying a 0.8 candidate requires opting in as described below. From then on, update only with `sc-offline.exe update`. Your `sc-offline.ini` and your files in `data\` (wallet, saved places, logs, saves) are kept. The updater checks that the new launcher starts and restores the old files if it does not. No real update from 0.7.x has been run yet ([Status](status.md#ships-in-080-but-not-run-in-game)).
+
+### Release candidates
+
+A release candidate has a tag such as `v0.8.0-rc.1` and is published as a GitHub **pre-release**, never as the latest release. Both launchers order versions the same way: `0.7.7` < `0.8.0-rc.1` < `0.8.0-rc.2` < `0.8.0`. The current stable download is 0.7.7, and no final 0.8.0 is published.
+
+- **Offered or not.** On the default `stable` channel a launcher is offered full releases only, so a 0.7.x launcher is not offered a candidate, and a launcher at `0.8.0-rc.1` is not offered `0.8.0-rc.2`. It is offered `0.8.0` once the maintainer has published 0.8.0 as a full release.
+- **Getting a candidate.** Download `sc-offline-v0.8.0-rc.2.zip` from the [pre-release page](https://github.com/scuba-sc/sc-offline/releases/tag/v0.8.0-rc.2) and extract it into its own folder. To update an install you have, use the pre-release channel. From 0.8.0-rc.1 on, run `sc-offline.exe update --prerelease`, or set `update_channel = prerelease` in `sc-offline.ini`. The 0.7.7 launcher has no `--prerelease` option: set `update_channel = prerelease` in its `sc-offline.ini`, then run `sc-offline.exe update`. Both read the same release list and check the zip against GitHub's digest and `manifest.json`, as for any update. The 0.7.7 path was checked by reading its source and by tests of the shared version rules, not by an update from a real 0.7.7 install.
+- **Test first**, and stop at the first failure: `sc-offline.exe status`; play with the default menu (`menu = imgui`) and press **M**; the classic launcher `sc-offline-classic.exe play`; then the new menu (`menu = rust`). Report problems as an [issue](https://github.com/scuba-sc/sc-offline/issues/new/choose) and attach the zip from `sc-offline.exe report` ([problem report](#problem-report-on-request)).
+- **Going back.** Run `sc-offline-classic.exe uninstall` (or `sc-offline.exe uninstall`), then `status` must show nothing left over. Extract the 0.7.7 zip from the [releases page](https://github.com/scuba-sc/sc-offline/releases) into a folder. Your `sc-offline.ini` and `data\` can be kept. Set `update_channel = stable` again if you changed it, so a launcher does not offer candidates.
 
 ## Checks it runs every time
 
-1. **Which DLL.** The SHA-256 of the `dinput8.dll` next to the exe, and what it is: an sc-offline build
-   (with its version), an older ChrisWareOffline build, or unknown. With the original author's prebuilt
-   DLL it warns unless `boot_map = PU`.
-2. **Game updated?** The game version from `<channel>\build_manifest.id` (or `StarCitizen.exe`'s size and date),
-   compared with `data\game-build.txt` from your last play. If it changed, a game update may have broken the mod.
-3. **Leftovers.** If the mod is still in the game folder while the game isn't running (a crash, or `install`), it
-   says so and tells you to run `uninstall`.
-4. **PC changes left over.** If a previous run's changes (below) are still recorded in
-   `%ProgramData%\sc-offline\pc-changes.txt`, it lists them. `play` asks whether to undo them and stop,
-   or play and undo everything afterwards.
-5. **Easy Anti-Cheat.** Whether `C:\Program Files (x86)\EasyAntiCheat_EOS\EasyAntiCheat_EOS.exe` exists (active),
-   only as `.exe.bak` (disabled), or not at all, and whether your hosts file blocks
-   `modules-cdn.eac-prod.on.epicgames.com`. If EAC is active and `eac_rename = off`, `play` and `install`
-   stop and print the fix.
+1. **Which DLL.** What the `dinput8.dll` next to the exe is: an sc-offline build (with its version), an older ChrisWareOffline build, or unknown. With the original author's prebuilt DLL it warns unless `boot_map = PU`.
+2. **Game updated?** The game version, compared with the one from your last play. A change means a game update may have broken the mod.
+3. **Leftovers.** The mod is still in the game folder while the game is not running (after a crash, or `install`). It tells you to run `uninstall`.
+4. **PC changes left over.** A previous run's changes are still recorded. `play` asks whether to undo them and stop, or to play and undo everything afterwards.
+5. **Easy Anti-Cheat.** Whether `C:\Program Files (x86)\EasyAntiCheat_EOS\EasyAntiCheat_EOS.exe` exists (active), exists only as `.exe.bak` (disabled) or is absent, and whether your hosts file blocks `modules-cdn.eac-prod.on.epicgames.com`. If it is active and `eac_rename = off`, `play` and `install` stop and print the fix.
 
 ## What `play` does
 
-1. **Finds the game's `Bin64` folder.** It tries these in order and takes the first that has
-   `<channel>\Bin64\StarCitizen.exe`:
-   1. `--game`, then `game =` in `sc-offline.ini`;
-   2. the folder it found last time (`data\game-path.txt`);
-   3. where the RSI Launcher says the game is: its Windows install entry, and paths in its settings and
-      logs under `%APPDATA%\rsilauncher`;
-   4. the usual folders on every fixed drive (`Program Files\Roberts Space Industries`, `Games\…`,
-      `Game\Star Citizen\…` and similar);
-   5. a search of every fixed drive, four folders deep (a few seconds; skips system folders);
-   6. if you double-clicked it, a folder picker.
-
-   If it finds more than one install, it uses the first and lists the others. It remembers what it found in
-   `data\game-path.txt`; `game =` and `--game` always win over that file.
+1. **Finds the game's `Bin64` folder.** It takes the first of these that has `<channel>\Bin64\StarCitizen.exe`: `--game`, then `game =` in the ini; the folder it found last time (`data\game-path.txt`); where the RSI Launcher says the game is; the usual folders on every fixed drive; a search of every fixed drive, four folders deep; and, after a double-click, a folder picker. With more than one install it uses the first and lists the others.
 2. **Runs the checks** above.
-3. **Sets the environment variables** the mod reads (see [data-files.md](data-files.md#environment-variables)).
-4. **Starts a helper**, a second copy of `sc-offline.exe` with no window, that changes the game folder:
+3. **Sets the environment variables** the mod reads ([data-files.md](data-files.md#environment-variables)).
+4. **Starts a helper**, a second copy of `sc-offline.exe` with no window, which changes the game folder:
 
    | Path | Going in | Coming out |
    | --- | --- | --- |
-   | `Bin64\dinput8.dll` | the mod's DLL. If another mod's `dinput8.dll` is there, it is first renamed `dinput8.dll.sc-offline-backup` | deleted; the other mod's DLL renamed back |
-   | `<channel>\user\client\0\default_1.xml` | the starting loadout from `data\OfflineDB`. Yours is first copied to `default_1.xml.sc-offline-backup` | your copy restored, or ours deleted if you had none |
-   | `Bin64\sc-offline.installed` | a note of what was installed and when | deleted |
+   | `Bin64\dinput8.dll` | The mod's DLL ([which one](#which-game-dll)). If another mod's `dinput8.dll` is there, it is first renamed `dinput8.dll.sc-offline-backup`. | Deleted; the other mod's DLL renamed back. |
+   | `<channel>\user\client\0\default_1.xml` | The starting loadout from `data\OfflineDB`. Yours is first copied to `default_1.xml.sc-offline-backup`. | Your copy restored, or ours deleted if you had none. |
+   | `Bin64\sc-offline.installed` | A note of what was installed and when. | Deleted. |
 
-   Before copying the mod in, `play`'s helper makes the [PC changes](#pc-changes). It runs as administrator when
-   any PC change is on (the default) or the game folder needs it, and then Windows asks once. The game itself
-   never runs as administrator.
-5. **Starts `StarCitizen.exe`** and waits until every `StarCitizen.exe` has exited. The helper then takes the
-   mod out, even if you closed the launcher window first. Ctrl+C in the launcher window is ignored; close the
-   game instead.
+   Before it copies the mod in, the helper makes the [PC changes](#pc-changes). It runs as administrator when any PC change is on (the default) or the game folder needs it, and Windows then asks once. The game never runs as administrator.
+5. **Starts `StarCitizen.exe`** and waits until every `StarCitizen.exe` has exited. The helper then takes the mod out, even if you closed the launcher window first. Ctrl+C in the launcher window is ignored; close the game instead.
 
-If the PC crashes mid-game, the mod stays in the game folder. The next `play` or `status` notices; run
-`sc-offline.exe uninstall` before going online.
+If the PC crashes mid-game, the mod stays in the game folder. The next `play` or `status` notices, and the window shows its Repair banner. Use **Repair** or `sc-offline.exe uninstall` before going online.
+
+### Which game DLL
+
+The package holds two game DLLs built from the same sources, and you never need to handle them. `dinput8.dll` has the classic menu and is the build that has run in game. `dinput8-rust-menu.dll` has the hook for the new menu (`sc_offline_menu.dll`) and has never run in game. `sc-offline.exe` installs `dinput8-rust-menu.dll`, under the name `dinput8.dll`, only when the ini says `menu = rust` and that file is beside the launcher. In every other case it installs `dinput8.dll`, and `sc-offline-classic.exe` always does. When you change the `menu` key, the next Play swaps the installed DLL.
 
 ## PC changes
 
-While you play, the helper changes three things outside the game folder and undoes them when every
-`StarCitizen.exe` has exited. Each is a switch in `sc-offline.ini`, on by default.
+While you play, the helper makes three changes outside the game folder and undoes them when every `StarCitizen.exe` has exited. Each is an ini switch, on by default.
 
 | Key | Going in | Coming out |
 | --- | --- | --- |
-| `block_network` | Windows Firewall rules, inbound and outbound: `sc-offline: block StarCitizen.exe` (this install's exe only), `sc-offline: block RSI Launcher.exe` (found from its install entry, beside the game library, or the default folder) and `sc-offline: block CrashHandler.exe` (`<channel>\Tools\Public\CrashHandler.exe`, CIG's crash reporter). A rule is only added if its exe exists. `sc-offline.exe` itself stays online for updates. With `multiplayer = on` (the default), the `StarCitizen.exe` rule blocks every address except loopback, the private ranges (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), link-local (`169.254.0.0/16`) and `multiplayer_allow` (all IPv6 stays blocked), and one more rule, `sc-offline: allow StarCitizen.exe multiplayer (LAN)`, lets PCs on your local subnet (and `multiplayer_allow`) reach the game over UDP, for a session you host from the [Multiplayer tab](features.md#multiplayer-lan-or-vpn). If Windows refuses the narrower rule, the launcher blocks every address as before and says so. | deleted |
-| `eac_hosts` | `127.0.0.1 modules-cdn.eac-prod.on.epicgames.com # added by sc-offline…` appended to the hosts file, then `ipconfig /flushdns`. Skipped if the hosts file already blocks it | only the tagged line removed, DNS flushed |
-| `eac_rename` | `EasyAntiCheat_EOS.exe` renamed to `EasyAntiCheat_EOS.exe.bak`. Skipped if it isn't there | renamed back |
+| `block_network` | Windows Firewall rules in both directions: `sc-offline: block StarCitizen.exe` (this install's exe only), `sc-offline: block RSI Launcher.exe` and `sc-offline: block CrashHandler.exe` (CIG's crash reporter). A rule is added only if its exe exists. `sc-offline.exe` itself stays online for updates. With `multiplayer = on` (the code default; the shipped `sc-offline.ini` sets `off`), the game's rule leaves your local network open (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`, loopback and `multiplayer_allow`) and one more rule, `sc-offline: allow StarCitizen.exe multiplayer (LAN)`, lets PCs on your subnet reach the game over UDP. All IPv6 stays blocked. If Windows refuses the narrower rule, every address is blocked and the launcher says so. | Deleted. |
+| `eac_hosts` | `127.0.0.1 modules-cdn.eac-prod.on.epicgames.com # added by sc-offline...` is added to the hosts file, then DNS is flushed. Skipped if the hosts file already blocks it. | Only the tagged line is removed; DNS flushed. |
+| `eac_rename` | `EasyAntiCheat_EOS.exe` is renamed to `EasyAntiCheat_EOS.exe.bak`. Skipped if it is not there. | Renamed back. |
 
-- Each change is written to `%ProgramData%\sc-offline\pc-changes.txt` the moment it is made, and only recorded
-  changes are undone. A hosts line or `.bak` you made yourself is never touched.
-- If a step fails, the helper undoes what it already did and the game doesn't start.
-- After a crash the record stays. `status` lists it, `uninstall` undoes it, and `play` offers to.
-
-### Updates
-
-On `play` and `status` the launcher asks GitHub for the newest release of `scuba-sc/sc-offline`
-(3-second timeout; no network just skips it). With `update_channel = stable` (the default) only full
-releases are offered; `update_channel = prerelease` also offers pre-releases (test builds). Drafts, older
-versions and tags that aren't plain numbers are never offered. If a newer one exists, `play` asks
-**"Update now?"** and `status` tells you to run `sc-offline.exe update`. It won't update while
-`StarCitizen.exe` is running.
-
-An update:
-1. checks there's free disk space, then downloads `sc-offline-<tag>.zip`. The download only times out when
-   it stalls, and is tried once more. The zip's SHA-256 must match the `digest` GitHub publishes for that
-   asset; a mismatch or a missing digest stops it with nothing changed;
-2. unpacks it with Windows' own `tar.exe` and checks it against its `manifest.json` (see below). Any
-   problem stops it with nothing changed;
-3. stages the listed files in `data\update\staged\`. This runs with normal rights. When the install folder
-   isn't writable (Program Files), it stages in `%LOCALAPPDATA%\sc-offline\update\` instead, and only the
-   next step asks Windows for administrator rights. That step uses no network: it checks every staged
-   file against the manifest again before using it;
-4. replaces every listed file except `sc-offline.ini` and the player files in `data\` (`wallet.txt`,
-   `spawn.txt`, `bookmarks.txt`, `locations_found.txt`, `game-path.txt`, `game-build.txt`, the logs).
-   `data\storage\` (your saves) is never in a release, so an update doesn't touch it.
-   Each file is written as `<name>.update-new`, flushed to disk, the old one renamed to `<name>.update-old`,
-   and the new one moved into place and checked again. Each step is written to `data\update\applied.txt`
-   before it happens. A file that antivirus is scanning is retried for a few seconds;
-5. appends settings that are new in the release's `sc-offline.ini` to yours, commented out, so their
-   defaults apply;
-6. runs `sc-offline.exe --self-test` from the new files, then starts the new launcher with the same arguments.
-
-If a step fails, or the new launcher fails its self-test, the old files are put back at once. If the PC dies
-mid-update, the next run of `sc-offline.exe` reads `applied.txt` and puts them back. The `.update-old` files
-are deleted on the next good start. `check_updates = off` turns the check off; `sc-offline.exe update`
-checks on demand.
-
-#### What an update is checked against
-
-Two things vouch for an update. Neither is a signature: releases aren't code-signed.
-
-1. **GitHub's digest.** GitHub publishes a SHA-256 `digest` for every release asset, served over HTTPS
-   from `api.github.com`. The downloaded zip must match it.
-2. **`manifest.json` inside the zip.** CI writes it when it builds the release: the `version`, the `tag`,
-   the `commit` it was built from, and every other file in the zip with its `sha256` and `size`, one per line.
-   Its version must equal the release tag. Only files it lists are copied, and only when their SHA-256 matches.
-   A listed path with `..`, a leading `/`, a `\` or a `:` makes the whole update fail.
-
-So the update is exactly what CI built from that commit, as long as the GitHub release itself is
-trustworthy. Anyone who can publish a release on `scuba-sc/sc-offline` can publish an update.
-
-#### Checking a release by hand
-
-On Windows (PowerShell), in the folder you downloaded the zip to:
-
-```powershell
-# 1. The zip against GitHub's digest (shown on the release page next to the asset, or:)
-#    gh release view v0.7.0 -R scuba-sc/sc-offline --json assets --jq '.assets[] | [.name, .digest]'
-(Get-FileHash .\sc-offline-v0.7.0.zip -Algorithm SHA256).Hash.ToLower()
-
-# 2. Every unpacked file against manifest.json
-Expand-Archive .\sc-offline-v0.7.0.zip -DestinationPath .
-$dir = '.\sc-offline-v0.7.0'
-$man = Get-Content "$dir\manifest.json" -Raw | ConvertFrom-Json
-"$($man.tag) from commit $($man.commit), $($man.files.Count) files"
-foreach ($f in $man.files) {
-  $p = Join-Path $dir $f.path
-  if (-not (Test-Path $p)) { "MISSING  $($f.path)"; continue }
-  if ((Get-FileHash $p -Algorithm SHA256).Hash.ToLower() -ne $f.sha256) { "CHANGED  $($f.path)" }
-}
-```
-
-No output after the summary line means every listed file matches. A file in the folder that the manifest
-doesn't list (other than `manifest.json`) isn't part of the release. With Python (macOS, Linux or Windows),
-`python3 tools/release-manifest.py check sc-offline-v0.7.0` from a clone of this repository does step 2,
-also flags unlisted files, and exits non-zero on any problem. The `commit` field lets you
-look up the exact source at `https://github.com/scuba-sc/sc-offline/tree/<commit>`.
-
-### Discord status
-
-The Discord folder (`data\plugins\discord`, source: `plugins/discord/`) is **off pending owner transport and transmitted-field approval**. The packaged folder metadata includes `disabled`. A manually enabled folder loads only local diagnostics: `discord.status` returns unavailable with the approval blocker. It reads no game location, ship, host version, process ID or session timestamp, opens no custom pipe/network connection and sends nothing. Its three existing bool preferences remain stored but inactive; their defaults are now false and a kept true value cannot enable presence.
-
-The former implementation sent activity over Discord's local named pipe, outside host-mediated SDK transport. Local delivery did not prove information stayed local: Discord may publish presence through its own service. No approved Discord transport exists in SDK 2.4.0's shared-memory `sco.ipc` or private-session `sco.net` contracts; no custom IPC/network exception is introduced. See the [transport/privacy review, standalone proof and pending acceptance](../plugins/discord/README.md).
-
-The top-bar and Plugins-page switch still creates or removes `data\plugins\discord\disabled`, applying on the next **Play**; removing the marker enables diagnostics only, not Rich Presence. Existing legacy `discord_presence = off` migration and launcher behavior are unchanged. Shared host/CI release wiring must stage the marker with the isolated module; local checker success is not proof of final release packaging, host discovery, Windows load or gameplay.
-
-### Crash reports
-
-If the game wrote crash files under `<channel>\Crashes` during the session, the launcher offers a report
-before the log cleanup. A **y** zips `mod.log`, `launcher.log`, `Game.log` and the crash folder's text
-files into `data\crash-reports\sc-offline-crash-<time>.zip`. In the copies (never the originals), your RSI
-handle becomes `<handle>`, GEID and account numbers become `<id>`, and your Windows user name in paths
-becomes `<user>`. Memory dumps (`.dmp`) are left out because they can't be redacted. It can then open the bug
-form with the version, game build and platform filled in, and an Explorer window on the zip. **Nothing is
-uploaded**: you attach the zip and read it first. `crash_reports = off` turns this off.
+- Each change is written to `%ProgramData%\sc-offline\pc-changes.txt` the moment it is made, and only recorded changes are undone. A hosts line or `.bak` you made yourself is never touched.
+- If a step fails, the helper undoes what it already did and the game does not start.
+- After a crash the record stays. `status` lists it, `uninstall` undoes it (**Repair** in the window), and `play` offers to.
+- The firewall rules cut the game's network for the session. They hide nothing already on disk, such as logs or the renamed EAC file.
+- On the development line, a live connection to an accepted private/VPN range is not treated as public traffic. A live outside-scope connection still prevents patching, even when only part of the TCP table could be read. Unreadable firewall or TCP evidence still prevents patching, as do failed anti-cheat or target-process checks. No peer needs to be reachable.
 
 ### Administrator rights
 
-The launcher never asks to run as administrator, and the game never runs as administrator. Windows asks once,
-only for the step that needs it:
-- the helper, when the firewall, EAC or a protected game folder is involved (see [PC changes](#pc-changes));
-- deleting session logs that a protected game folder won't let you delete. The elevated run works out this
-  session's files again by itself;
-- updating a mod folder only administrators can write, e.g. under Program Files. The elevated run asks GitHub
-  again and applies only the version you were shown, then the new launcher starts with normal rights.
+The launcher never asks to run as administrator, and the game never runs as administrator. Windows asks once, only for a step that needs it: the helper (when the firewall, EAC or a protected game folder is involved), deleting session logs from a protected game folder, and updating a folder only administrators can write, such as one under Program Files.
 
-If the mod folder's `data` can't be written, the mod can't save your wallet or places, and the launcher tells
-you to move the folder (for example to your Desktop).
+If the mod folder's `data` cannot be written, the mod cannot save your wallet or places, and the launcher tells you to move the folder (for example to your Desktop). Start `sc-offline.exe` with normal rights. To launch the game with normal rights, remove *Run this program as an administrator* from the `StarCitizen.exe` properties.
 
-Start `sc-offline.exe` with normal rights. An elevated launcher attempts to use the desktop token for the game; if unavailable, it falls back and warns. Remove *Run this program as an administrator* from `StarCitizen.exe` Properties to launch with normal rights. On NVIDIA GPUs, turn off **Smooth Motion** for Star Citizen in the NVIDIA App first; with it on, the game can crash during startup ([README troubleshooting](../README.md#troubleshooting)). Crash diagnostics identify the fault module/offset and raw-stack executable-address candidates, not an unwound call chain.
+## Updates
 
-### Session logs
+On `play` the launcher asks GitHub for the newest release of `scuba-sc/sc-offline` (3-second timeout; no network just skips it). With `update_channel = stable` (the default) only full releases are offered; `prerelease` also offers test builds, such as a [release candidate](#release-candidates). If a newer one exists, `play` asks **"Update now?"**. `status` makes no network request. Run `sc-offline.exe update` to check on demand. Nothing updates while the game runs.
 
-When the game closes, the launcher lists the logs the game wrote during this session: `<channel>\Game.log`,
-new files in `<channel>\logbackups`, and new files under `<channel>\Crashes`. It asks **"Delete these
-files?"** and then **"Are you sure?"**; anything but `y` both times keeps them. Files older than the session
-(for example from online play) are never touched, and neither are `data\mod.log` and `data\launcher.log`.
-Keep `Game.log` if you want to report a bug. Set `clean_logs = off` in `sc-offline.ini` to skip the question.
-- Under Wine none of this runs; `sc-offline.sh` handles hosts there, and the firewall rule doesn't apply.
-- The firewall rule cuts the game's network for the session. It doesn't hide anything already on disk, such as
-  logs or the renamed EAC file while you play.
+An update:
+
+1. checks free disk space, then downloads `sc-offline-<tag>.zip`. Its SHA-256 must match the digest GitHub publishes for that file. A mismatch or a missing digest stops it with nothing changed.
+2. unpacks it and checks every file against the `manifest.json` inside (see "What an update is checked against" below). Any problem stops it with nothing changed.
+3. stages the files, then replaces every listed file except `sc-offline.ini` and your files in `data\`. When the folder is not writable (Program Files), only this last step asks Windows for administrator rights.
+4. adds settings that are new in the release to your ini, commented out.
+5. checks that the new launcher starts, then starts it with the same arguments.
+
+If a step fails, or the new launcher does not start, the old files are put back at once. If the PC dies mid-update, the next run of `sc-offline.exe` puts them back. `check_updates = off` turns the automatic check off.
+
+**What an update is checked against.** Two things vouch for an update, and neither is a code signature: releases are not code-signed. The zip must match **GitHub's digest**, which is served over HTTPS. And every file in it must match **`manifest.json`**, which CI writes when it builds the release: the version, the tag, the commit, and each file with its SHA-256 and size. Only listed files are copied, and a listed path that tries to leave the folder fails the whole update. So the update is exactly what CI built from that commit, as long as the GitHub release is trustworthy. Anyone who can publish a release on `scuba-sc/sc-offline` can publish an update.
+
+**Checking a release by hand.** In PowerShell, in the folder you downloaded the zip to, compare the zip's hash with the digest on the release page (or `gh release view v0.8.0 -R scuba-sc/sc-offline --json assets --jq '.assets[] | [.name, .digest]'`):
+
+```powershell
+(Get-FileHash .\sc-offline-v0.8.0.zip -Algorithm SHA256).Hash.ToLower()
+```
+
+With Python, `python3 tools/release-manifest.py check sc-offline-v0.8.0` from a clone of this repository checks every unpacked file against `manifest.json`, flags unlisted files, and exits non-zero on any problem. The `commit` field in the manifest points to the exact source at `https://github.com/scuba-sc/sc-offline/tree/<commit>`.
+
+## Discord status
+
+The Discord plugin (`data\plugins\discord`) is **off** until a decision is made on how it would send presence and what it would send. If you turn it on by hand, only local diagnostics load: `discord.status` says "unavailable" and why. It sends nothing and opens no pipe or network connection. See the [transport and privacy review](../plugins/discord/README.md). A legacy `discord_presence = off` ini line is still migrated.
+
+## Crash reports and session logs
+
+If the game wrote crash files during the session, the launcher offers a report before the log cleanup. **y** zips `mod.log`, `launcher.log`, `Game.log` and the crash folder's text files into `data\crash-reports\sc-offline-crash-<time>.zip`. In the copies, your RSI handle, nickname, character name, account numbers and e-mail addresses become `<redacted>`, and your Windows user name becomes `<user>`. Free text can still hold a name no log line announced, so read the zip before you share it. Memory dumps (`.dmp`) are left out because they cannot be redacted. **Nothing is uploaded**: you attach the zip. `crash_reports = off` turns this off.
+
+### Problem report on request
+
+For a bug that is not a crash, `sc-offline.exe report` (or **Settings > Create report** in the window) makes the same kind of bundle whenever you ask: `data\reports\sc-offline-report-<time>.zip`. It holds:
+
+- `status.txt`, the output of `status`;
+- `sc-offline.ini` and `plugins.txt` (each plugin folder, on or off, with the id, version and kind from its `plugin.ini`);
+- `data\mod.log` and `data\launcher.log`;
+- the game's `Game.log`, unless you pass `--no-game-log`;
+- the text files of crashes from the last 7 days (at most 32, newest first). Memory dumps are left out.
+
+Every file goes through the same replacement as the crash report, and the command lists what it put in with each file's size. It writes only into `data\reports` and reads the game folder, so it also works while the game runs. **Nothing is sent.** Read the zip, then attach it to your bug report. From a terminal the command offers to open the bug form; the window opens the reports folder. Of a very large log only the last 16 MiB are kept. Not run in game.
+
+When the game closes, the launcher lists the logs the game wrote this session (`Game.log`, new files in `logbackups` and `Crashes`) and asks **"Delete these files?"** The answers are **Delete** (after one more **"Are you sure?"**), **Keep** (also Enter), **Always delete** and **Never delete**. The last two are saved as `clean_logs = always` or `never`. Anything unclear keeps the files. Only this session's files are deleted. Older files, `data\mod.log` and `data\launcher.log` are never touched. Keep `Game.log` if you want to report a bug.
+
+Under Wine none of the PC changes run; `sc-offline.sh` handles the hosts file there, and the firewall rules do not apply ([Linux](linux.md)).
+
+## Troubleshooting
+
+- **The game crashes during startup on an NVIDIA GPU.** Turn off **Smooth Motion** for Star Citizen in the NVIDIA App, then start the game again.
+- **The new launcher does not start or a step fails.** Use `sc-offline-classic.exe` ([how](#the-classic-launcher)).
+- **The launcher window stays white or black.** The window draws with Direct3D 12 or Vulkan (wgpu) and falls back to OpenGL. To try one renderer, start it from PowerShell in the sc-offline folder: `$env:SC_OFFLINE_RENDERER = 'glow'; .\sc-offline.exe --window` (or `'wgpu'`). Every command also works without the window, for example `.\sc-offline.exe play`.
+- **A PC change is left over after a crash.** Run **Repair** in the window, or `sc-offline.exe uninstall` ([PC changes](#pc-changes)).
 
 ## `sc-offline.ini`
 
-Each line is `key = value`. Lines starting with `#` are comments. An unknown key is reported when the launcher starts, not silently ignored.
+Each line is `key = value`. A line that starts with `#` is a comment. The launcher reports an unknown key at start. Your aUEC balance is in `data\wallet.txt` ([Features](features.md#player)), not in the ini.
 
-There is no wallet setting: your aUEC balance is kept in `data\storage\contracts.db` and `data\wallet.txt`, which you can edit (see [Features](features.md#player)).
-
-Reading a setting does not establish that its requested game feature is available.
-The launcher retains `start` and `start_ship` and passes them to the host for
-compatibility. The current [external spawn module](../plugins/spawn/README.md)
-explicitly refuses destination startup (`spawn.startup`): it does not implement
-the G2/G3 player relocation/full-pose route. Setting `start = Daymar` therefore
-does not restore the old timed arrival or boarding feature. Legacy helper source
-is not a registered feature or a fallback. This is separate from whether the
-launcher read the INI file; game acceptance remains pending.
+`start` and `start_ship` are old keys. The [spawn plugin](../plugins/spawn/README.md) refuses destination startup, so `start = Daymar` does not bring back the old timed arrival or boarding.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `game` | (found automatically) | Your Star Citizen folder. You can point at `Roberts Space Industries`, at `StarCitizen`, at the channel folder, or at the folder that holds `StarCitizen`. |
-| `check_updates` | `on` | Check GitHub for a newer release on `play` and `status` and offer to install it. |
-| `update_channel` | `stable` | `stable`: only full releases are offered. `prerelease`: pre-releases (test builds) are offered too. |
-| `crash_reports` | `on` | After a crash, offer a redacted log bundle and the bug form. See [Crash reports](#crash-reports). |
-| `clean_logs` | `ask` | After the game closes, list this session's game logs and ask (twice) before deleting them. `off` skips it. |
-| `channel` | `LIVE` | Which install to use when `game` points above it: `LIVE`, `PTU`, `EPTU`, and so on. |
-| `boot_map` | `PU_All` | `PU_All` loads every star system, so Travel can reach Pyro and Nyx. |
-| `start_ship` | `DRAK_Cutlass_Black` | Retained legacy startup ship request, parsed and passed to the host. The current external spawn module does not implement destination startup; this key does not select an ordinary menu spawn or enable boarding. |
-| `start` | (empty) | Empty leaves the game's own spawn policy. The legacy `Daymar` request is retained in configuration, but destination startup is unavailable in the current external spawn module. No timed arrival or pilot-seat guarantee. |
-| `plugins` | `on` | `on`: load plugins from `data\plugins\<id>\`. See [Plugins](features.md#plugins). |
-| `asop_fleet_list` | `ships` | Which ship list the terminals show with `asop = on`: `game` (the game's own; offline its entitlement query fails, so it's empty) or `ships` (every ship in `data\ships.txt`). |
-| `mining` / `mining_debug` (legacy) | ignored | Moved to the mining plugin enabled/debug settings, default false. Launcher warns; no automatic import. See [deliberate migration](../plugins/mining/README.md). |
-| `asop` | `on` | `off`: leave the ship terminals, personal hangars, the hangar lift and ATC hails as the game has them offline. See [Ship terminals, hangars and ATC](features.md#ship-terminals-hangars-and-atc). |
-| `block_network` | `on` | Block `StarCitizen.exe`, the RSI Launcher and the game's `CrashHandler.exe` in Windows Firewall while you play. See [PC changes](#pc-changes). |
-| `multiplayer` | `on` | The [Multiplayer tab](features.md#multiplayer-lan-or-vpn). Nothing connects until you press Host or Join there; with `block_network` on, the firewall leaves your LAN open for it (see [PC changes](#pc-changes)). `off`: no tab, and the firewall blocks every address. |
-| `multiplayer_allow` | (empty) | Firewall exceptions besides your LAN, for a VPN: up to 8 private or shared-space IPv4 ranges separated by commas (Tailscale: `100.64.0.0/10`). Each whole range must be within `10/8`, `127/8`, `169.254/16`, `172.16/12`, `192.168/16`, or `100.64/10`. Allow only your VPN's range. These firewall exceptions do not authorize a G13 session: the host's separate exact bind and peer policy still applies. The launcher clears values that do not parse with a warning; malformed INI does not itself always refuse startup. Admission independently validates the forwarded environment value and refuses malformed input. Canonical environment formatting is not authenticated provenance: another process can supply the same text. Public ranges and ranges crossing those boundaries are rejected by both launcher and admission. A declared range exempts only that IPv4 space from live firewall coverage: both block directions and full IPv6 coverage are still required. This does not change TCP session classification. |
-| `eac_hosts` | `on` | Add the EAC hosts line while you play. |
-| `eac_rename` | `on` | Rename `EasyAntiCheat_EOS.exe` while you play. |
-| `registry_probe` | (off) | Test only. `1` writes `data/registry-dump.txt` 15 s after you spawn: one `name<TAB>vehicleSize` line per entity class the probe walked and the game's own name lookup resolved back to that class. It stops at the first fault and writes nothing, so a partial list never looks complete. |
+| `game` | found automatically | Your Star Citizen folder: `Roberts Space Industries`, `StarCitizen`, the channel folder, or the folder that holds `StarCitizen`. |
+| `channel` | `LIVE` | Which install to use when `game` points above it: `LIVE`, `PTU`, `EPTU` and so on. |
+| `boot_map` | `PU_All` | `PU_All` loads every star system. Older ChrisWareOffline DLLs understand only `PU`. |
+| `plugins` | `on` | Load plugins from `data\plugins\<id>\` ([Plugins](features.md#plugins)). |
+| `relocation` | `on` | `off` stops every plugin from moving you: F7/F8, Travel, saved spots. Movement also needs a confirmed offline session, a live player and a known star system. |
+| `menu` | `imgui` | The in-game menu. `imgui` is the classic menu. `rust` is the new menu and works only with `sc-offline.exe` ([Which game DLL](#which-game-dll)). It opens on **M**. The Settings page writes this key. |
+| `asop` | `on` | `off` leaves the ship terminals, personal hangars, the hangar lift and ATC hails as the game has them offline ([Features](features.md#ship-terminals-hangars-and-atc)). |
+| `asop_fleet_list` | `ships` | The ship list the terminals show: `ships` (every ship in `data\ships.txt`) or `game` (the game's own; offline it is empty). |
+| `multiplayer` | `off` (shipped ini; `on` if the key is missing) | Only for the separate co-presence plugin, [sc-mp](features.md#multiplayer), which is not in this package. `on` changes two firewall rules (see `block_network` under [PC changes](#pc-changes)): the game's block rule leaves your local network open, and an inbound UDP allow rule is added for it. `off` adds neither, and the block rule covers every address. An `sc-offline.ini` you already have keeps its own value. |
+| `multiplayer_allow` | empty | Optional firewall exceptions for private/VPN peers when `multiplayer = on`: up to 8 IPv4 ranges separated by commas. Each whole range must lie within `10/8`, `127/8`, `169.254/16`, `172.16/12`, `192.168/16` or `100.64/10`; use only the range your VPN needs. The development Rust launcher skips public or invalid entries individually and keeps valid ones. If none remain, the ordinary LAN policy stays in place. Skipped or unreachable peers do not stop an isolated offline launch. |
+| `block_network` | `on` | Block `StarCitizen.exe`, the RSI Launcher and `CrashHandler.exe` in Windows Firewall while you play ([PC changes](#pc-changes)). |
+| `eac_hosts`, `eac_rename` | `on` | Add the EAC hosts line, and rename `EasyAntiCheat_EOS.exe`, while you play. |
+| `clean_logs` | `ask` | After the game closes: `ask` lists this session's logs and asks before deleting; `always` deletes without asking; `never` keeps them. |
+| `crash_reports` | `on` | After a crash, offer a redacted log bundle and the bug form ([Crash reports](#crash-reports-and-session-logs)). |
+| `check_updates` | `on` | Check GitHub on `play` and offer to install a newer release. |
+| `update_channel` | `stable` | `stable` offers full releases only; `prerelease` offers test builds too. |
+| `language` | `auto` | Launcher language: `auto`, `en` or `ru` ([Localization](localization.md)). |
+
+### Capability switches in `sc-offline.ini`
+
+Some parts of the mod start only when you ask for them. Each is a `key = on` or `off` line in the ini, and the Capabilities page in the launcher window sets the same keys. You never edit environment variables by hand.
+
+| Key | Default | What it asks for |
+| --- | --- | --- |
+| `exp_loadout_async` | `on` | The menu equips gear. This is the one that was run in game and worked. |
+| `exp_inventory_read` | `on` | Plugins read what you wear and carry. |
+| `exp_actor_stats_write` | `on` | Plugins change your survival stats. |
+| `exp_cvars_native` | `on` | Plugins read four console settings, read only. |
+| `exp_audio_native` | `on` | Native one-shot sounds. This build refuses them and logs why. |
+| `exp_entities_diag` | `off` | Extra log lines about game entities, for bug reports. No gameplay change. |
+
+- **A switch asks, the game decides.** On means the launcher asks the mod to start the capability. It does not mean the capability works. [Status](status.md#ships-in-080-but-not-run-in-game) says which have been run in game. [Capabilities](capabilities.md) has the full table.
+- **Off means off.** A variable left in your shell or in Windows cannot turn a capability on behind your back: the launcher removes it from the game's environment.
+- **Values.** `on` or `off` (also `yes`/`no`, `1`/`0`, `true`/`false`). Anything else keeps the default and is reported.
+- **At start** the launcher prints one line listing the switches that are on. When an update adds a key to your ini, it is appended commented out, and the default applies.

@@ -5,13 +5,8 @@ on:
     branches: [main]
     tags: ['v*']
   pull_request:
-    branches: [main]
+    branches: [main, feature/rust-launcher, agent/launcher-forward-compat]
   workflow_dispatch:
-    inputs:
-      qualify_stable_sdk:
-        description: 'Qualify the published sco-core SDK 2.4.0 release'
-        type: boolean
-        default: false
 # Default to read; only the release job asks for write.
 permissions:
   contents: read
@@ -22,191 +17,6 @@ concurrency:
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
-  # Qualify the immutable published package independently from the product gitlink.
-  stable-host-package:
-    if: (github.event_name == 'workflow_dispatch' && inputs.qualify_stable_sdk) || (github.event_name == 'pull_request' && github.event.pull_request.number == 192)
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: scuba-sc/sco-core
-          ref: 6106fa3639cbcc28f78a1ded8de2707de019f4d3
-          path: stable-core
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: scuba-sc/sc-offline
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          path: offline-source
-          persist-credentials: false
-      - name: Verify the published SDK and package the host kit
-        working-directory: stable-core
-        env:
-          GH_TOKEN: ${{ github.token }}
-          OFFLINE_RUN_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          QUALIFICATION_EVENT: ${{ github.event_name }}
-        run: |
-          set -euo pipefail
-          if [ "$QUALIFICATION_EVENT" = pull_request ]; then
-            test "$(gh api repos/scuba-sc/sc-offline/pulls/192 --jq '.state + ":" + .base.ref + ":" + .head.sha')" = "open:main:$OFFLINE_RUN_SHA"
-          fi
-          test "$(git -C ../offline-source rev-parse HEAD)" = "$OFFLINE_RUN_SHA"
-          test "$(git -C ../offline-source rev-parse HEAD:external/sco-core)" = 6106fa3639cbcc28f78a1ded8de2707de019f4d3
-          test -z "$(git -C ../offline-source status --porcelain)"
-          test "$(git -C ../stable-core rev-parse HEAD)" = 6106fa3639cbcc28f78a1ded8de2707de019f4d3
-          git -C ../stable-core fetch origin refs/tags/sdk-v2.4.0:refs/tags/sdk-v2.4.0
-          test "$(git -C ../stable-core rev-parse 'refs/tags/sdk-v2.4.0^{commit}')" = 6106fa3639cbcc28f78a1ded8de2707de019f4d3
-          test -z "$(git -C ../stable-core status --porcelain)"
-          gh release view sdk-v2.4.0 --repo scuba-sc/sco-core --json tagName,isDraft,isPrerelease > "$RUNNER_TEMP/release-view.json"
-          python3 - "$RUNNER_TEMP/release-view.json" <<'PY'
-          import json, sys
-          release_view = json.load(open(sys.argv[1], encoding='utf-8'))
-          assert release_view['tagName'] == 'sdk-v2.4.0'
-          assert release_view['isDraft'] is False
-          assert release_view['isPrerelease'] is False
-          PY
-          mkdir -p "$RUNNER_TEMP/stable-assets"
-          gh release download sdk-v2.4.0 --repo scuba-sc/sco-core --dir "$RUNNER_TEMP/stable-assets"
-          cd "$RUNNER_TEMP/stable-assets"
-          sha256sum -c SHA256SUMS
-          python3 - <<'PY'
-          import hashlib, json, pathlib
-          root = pathlib.Path('.')
-          release = json.loads((root / 'release.json').read_text())
-          expected = {
-              'sco-sdk-2.4.0.zip': '0df4995624e9b094d24e9c5534b1ea7357f517c83a0a8c8ed6ad7d4d475afcbc',
-              'sco-sdk-core-source-2.4.0.zip': 'df756719da0de54ead18973258d3bc35640e26d44088b3b6ffcf8672ebb1ee51',
-              'sco-sdk-host-source-sc-2.4.0.zip': 'a0aaaba07e3d4eb0d8c264912cd6f2ab23f0d237a99fa07816005790a76efc4c',
-          }
-          assert release['tag'] == 'sdk-v2.4.0'
-          assert release['source']['repo'] == 'scuba-sc/sco-core'
-          assert release['source']['sha'] == '6106fa3639cbcc28f78a1ded8de2707de019f4d3'
-          assert release['builder']['run_id'] == 41342490537
-          assets = {item['name']: item for item in release['artifacts']}
-          for name, digest in expected.items():
-              item = assets[name]
-              data = (root / name).read_bytes()
-              assert item['sha256'] == digest, name
-              assert item['size'] == len(data), name
-              assert hashlib.sha256(data).hexdigest() == digest, name
-          PY
-          mkdir -p "$RUNNER_TEMP/stable-extracted"
-          unzip -q sco-sdk-host-source-sc-2.4.0.zip -d "$RUNNER_TEMP/stable-extracted"
-          kit="$RUNNER_TEMP/stable-extracted/sco-sdk-host-source-sc-2.4.0"
-          (cd "$kit" && sha256sum -c SHA256SUMS)
-          python3 - "$kit/COMPATIBILITY.json" <<'PY'
-          import json, sys
-          data = json.load(open(sys.argv[1], encoding='utf-8'))
-          assert data['profile'] == 'host-source-sc'
-          assert data['core_sdk_version'] == '2.4.0'
-          assert data['source_commits']['core'] == '6106fa3639cbcc28f78a1ded8de2707de019f4d3'
-          assert data['source_commits']['game-sc'] == '6106fa3639cbcc28f78a1ded8de2707de019f4d3'
-          PY
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: stable-host-source-kit
-          path: ${{ runner.temp }}/stable-assets/sco-sdk-host-source-sc-2.4.0.zip
-          if-no-files-found: error
-          retention-days: 7
-
-  stable-host-consumer:
-    if: (github.event_name == 'workflow_dispatch' && inputs.qualify_stable_sdk) || (github.event_name == 'pull_request' && github.event.pull_request.number == 192)
-    needs: stable-host-package
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, windows-2025-vs2026]
-        source: [source, kit]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: scuba-sc/sco-core
-          ref: 6106fa3639cbcc28f78a1ded8de2707de019f4d3
-          path: stable-core
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: stable-host-source-kit
-          path: ${{ runner.temp }}/stable-kit
-      - name: Verify stable inputs and test actual host reports
-        shell: bash
-        env:
-          INPUT_KIND: ${{ matrix.source }}
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD:external/sco-core)" = 6106fa3639cbcc28f78a1ded8de2707de019f4d3
-          test "$(git -C stable-core rev-parse HEAD)" = 6106fa3639cbcc28f78a1ded8de2707de019f4d3
-          test -z "$(git -C stable-core status --porcelain)"
-          workspace="$GITHUB_WORKSPACE"; temp="$RUNNER_TEMP"; py=python3; generator=()
-          if [ "$RUNNER_OS" = Windows ]; then
-            workspace="$(cygpath -m "$GITHUB_WORKSPACE")"; temp="$(cygpath -m "$RUNNER_TEMP")"; py=python
-            generator=(-G 'Visual Studio 18 2026' -A x64)
-          else
-            export CC=clang CXX=clang++
-          fi
-          archive="$temp/stable-kit/sco-sdk-host-source-sc-2.4.0.zip"
-          "$py" - "$archive" <<'PY'
-          import hashlib, sys
-          assert hashlib.sha256(open(sys.argv[1], 'rb').read()).hexdigest() == 'a0aaaba07e3d4eb0d8c264912cd6f2ab23f0d237a99fa07816005790a76efc4c'
-          PY
-          "$py" -m zipfile -e "$archive" "$temp/stable-extracted"
-          kit="$temp/stable-extracted/sco-sdk-host-source-sc-2.4.0"
-          "$py" - "$kit/COMPATIBILITY.json" <<'PY'
-          import json, sys
-          data = json.load(open(sys.argv[1], encoding='utf-8'))
-          assert data['profile'] == 'host-source-sc'
-          assert data['source_commits']['core'] == '6106fa3639cbcc28f78a1ded8de2707de019f4d3'
-          assert data['source_commits']['game-sc'] == '6106fa3639cbcc28f78a1ded8de2707de019f4d3'
-          PY
-          source="$workspace/stable-core"
-          if [ "$INPUT_KIND" = kit ]; then source="$kit"; fi
-          test -f "$source/tests/owned_shutdown_test_access.h"
-          (cd "$kit" && sha256sum -c SHA256SUMS)
-          cmake -S tools/offline-host -B "$temp/stable-build" "${generator[@]}" -DCMAKE_BUILD_TYPE=Release "-DSCO_HOST_SOURCE_DIR=$source"
-          cmake --build "$temp/stable-build" --config Release --target host_report_test --parallel 2
-          ctest --test-dir "$temp/stable-build" -C Release --show-only=json-v1 > "$temp/stable-tests.json"
-          "$py" - "$temp/stable-tests.json" <<'PY'
-          import json, sys
-          names = {test['name'] for test in json.load(open(sys.argv[1], encoding='utf-8'))['tests']}
-          expected = {f'host_report_{name}' for name in (
-              'refusal', 'reentry', 'wrong-thread', 'failed-start',
-              'options-copy', 'copy', 'copy-negative', 'retained_reap')}
-          assert expected <= names, expected - names
-          PY
-          ctest --test-dir "$temp/stable-build" -C Release -R '^host_report_' --no-tests=error --output-on-failure
-
-  stable-host-current:
-    if: (github.event_name == 'workflow_dispatch' && inputs.qualify_stable_sdk) || (github.event_name == 'pull_request' && github.event.pull_request.number == 192)
-    needs: stable-host-consumer
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: scuba-sc/sc-offline
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          path: offline-source
-          persist-credentials: false
-      - name: Recheck qualification source and stable pin after all four tests
-        env:
-          GH_TOKEN: ${{ github.token }}
-          OFFLINE_RUN_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          QUALIFICATION_EVENT: ${{ github.event_name }}
-        run: |
-          set -euo pipefail
-          if [ "$QUALIFICATION_EVENT" = pull_request ]; then
-            test "$(gh api repos/scuba-sc/sc-offline/pulls/192 --jq '.state + ":" + .base.ref + ":" + .head.sha')" = "open:main:$OFFLINE_RUN_SHA"
-          fi
-          test "$(git -C offline-source rev-parse HEAD)" = "$OFFLINE_RUN_SHA"
-          test "$(git -C offline-source rev-parse HEAD:external/sco-core)" = 6106fa3639cbcc28f78a1ded8de2707de019f4d3
-          test -z "$(git -C offline-source status --porcelain)"
-
   # Seconds on Linux: parse errors and MSVC C2712 risks fail here, before the Windows build.
   check:
     runs-on: ubuntu-24.04
@@ -214,36 +24,45 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # external/sco-core: its headers are parsed with src/.
+          # external/sco-core: its headers are parsed with src/. external/sc-creative: the package
+          # preflight reads creative's registered commands from its sources.
           submodules: true
 
       - name: Install clang + mingw-w64 headers
         run: sudo apt-get update -qq && sudo apt-get install -y -qq clang g++-mingw-w64-x86-64-posix
 
-      # Pinned-host parsing remains separate from the exact stable-source check below.
+      - name: Test launcher plugin startup snapshot parser
+        run: tools/test_launcher_plugin_startup_snapshot.sh
+
+      # Parse the product with the same Core source that supplies the development kit.
       - name: tools/check.sh (pinned host source)
         run: tools/check.sh
+
+      # A game.* capability name Core does not define is never granted, so the feature is refused in game.
+      - name: game.* capability names exist in the pinned Core
+        run: |
+          python3 tools/check_capability_names.py --self-test
+          python3 tools/check_capability_names.py --core external/sco-core
+          python3 tools/check_host_wiring.py
 
       - name: Test harness shutdown retention (pinned host headers)
         run: |
           tools/test_app_stop.sh external/sco-core
           tools/test_menu_widgets_release.sh external/sco-core
 
-      - name: Verify the published SDK source and archive
+      - name: Generate and verify the selected development SDK
+        run: bash tools/ci-dev-sdk-preflight.sh external/sco-core "$RUNNER_TEMP/sdk-development"
+      - name: Verify isolated workflow build boundaries
         run: |
-          set -eu
-          git -C external/sco-core fetch --depth=1 origin 6106fa3639cbcc28f78a1ded8de2707de019f4d3
-          git -C external/sco-core checkout --detach 6106fa3639cbcc28f78a1ded8de2707de019f4d3
-          tools/ci-dev-sdk-preflight.sh external/sco-core "$RUNNER_TEMP/sdk-development"
+          sdk="$RUNNER_TEMP/sdk-development"
+          python3 tools/test_workflow_boundary.py --sdk-include "$sdk/extracted/sco-sdk-$(cat "$sdk/sdk-version.txt")/include"
 
-      - name: Check stable-SDK consumers against pinned host source
-        run: tools/check.sh
-
-      - name: Test gear consumer with source-built SDK 2.4.0
+      - name: Test gear consumer with source-built development SDK
         run: |
           set -eu
           test -d plugins/gear_presets
-          SDK_INCLUDE="$RUNNER_TEMP/sdk-development/extracted/sco-sdk-2.4.0/include"
+          SDK_VERSION=$(cat "$RUNNER_TEMP/sdk-development/sdk-version.txt")
+          SDK_INCLUDE="$RUNNER_TEMP/sdk-development/extracted/sco-sdk-$SDK_VERSION/include"
           test -f "$SDK_INCLUDE/scosdk/game/inventory_layout.hpp"
           cmake -S external/sco-core -B "$RUNNER_TEMP/core-development" -DCMAKE_BUILD_TYPE=Release -DSCO_BUILD_TESTS=OFF
           cmake --build "$RUNNER_TEMP/core-development" --parallel 2 --target sco_widgets sco_storage sco_host sco_runtime sco_core sco_sqlite
@@ -253,10 +72,11 @@ jobs:
             ctest --test-dir "$RUNNER_TEMP/gear-development" -R "^$t$" --no-tests=error --output-on-failure
           done
 
-      - name: Configure spawn and ASOP consumers with source-built SDK 2.4.0
+      - name: Configure spawn and ASOP consumers with source-built development SDK
         run: |
           set -eu
-          SDK_INCLUDE="$RUNNER_TEMP/sdk-development/extracted/sco-sdk-2.4.0/include"
+          SDK_VERSION=$(cat "$RUNNER_TEMP/sdk-development/sdk-version.txt")
+          SDK_INCLUDE="$RUNNER_TEMP/sdk-development/extracted/sco-sdk-$SDK_VERSION/include"
           test -f tools/asop_selection_workflow_test.cpp
           test -f "$SDK_INCLUDE/sc_asop_selection.h"
           cmake -S plugins/spawn -B "$RUNNER_TEMP/spawn-development" -DSCO_SDK_INCLUDE_DIR="$SDK_INCLUDE" -DSCO_WORKFLOW_TESTS=ON
@@ -279,21 +99,30 @@ jobs:
       - name: Test ASOP consumer
         run: ctest --test-dir "$RUNNER_TEMP/spawn-development" -R '^asop-selection-workflow$' --no-tests=error --output-on-failure
 
-      - name: Restore pinned host source for remaining checks
+      - name: Test the Vehicles, Crew and NPC pages together (picker fixture)
         run: |
           set -eu
-          EMBEDDED_SOURCE="$(git rev-parse HEAD:external/sco-core)"
-          git -C external/sco-core checkout --detach "$EMBEDDED_SOURCE"
-          test "$(git -C external/sco-core rev-parse HEAD)" = "$EMBEDDED_SOURCE"
-          echo "Restored pinned host source $EMBEDDED_SOURCE"
+          SDK_VERSION=$(cat "$RUNNER_TEMP/sdk-development/sdk-version.txt")
+          SDK_INCLUDE="$RUNNER_TEMP/sdk-development/extracted/sco-sdk-$SDK_VERSION/include"
+          cmake -S plugins -B "$RUNNER_TEMP/picker-development" -DSCO_SDK_INCLUDE_DIR="$SDK_INCLUDE" \
+            -DSCO_PICKER_TEST=ON -DSCO_WORKFLOW_TESTS=OFF
+          cmake --build "$RUNNER_TEMP/picker-development" --target picker-module-test --parallel 2
+          ctest --test-dir "$RUNNER_TEMP/picker-development" -R '^picker-module-workflow$' --no-tests=error --output-on-failure
 
       - name: Legacy fleet stable identity (ASan and UBSan)
         run: |
           python3 tools/test_fleet_identity.py
           python3 tools/test_launcher_allow.py
 
-      - name: SDK proof generator defaults and explicit overrides
-        run: python3 tools/test_sdk_generators.py
+      - name: SDK proof inventory, generators and Core update
+        run: |
+          python3 tools/test_sdk_generators.py
+          python3 tools/test_travel_sdk_generators.py
+          python3 tools/test_sdk_windows_generators.py
+          python3 tools/test_tutorial_utf8.py
+          python3 examples/sdk-mcp/test_tutorial_copy.py
+          python3 tools/test_ci_dev_sdk_proofs.py
+          python3 tools/test_update_core.py
 
       # The result a built-in command answers (sco-core #12): SCO_FAILED once it ran and failed,
       # SCO_UNAVAILABLE only for a capability this build doesn't have.
@@ -326,17 +155,33 @@ jobs:
           c++ -std=c++20 -Wall -Wextra -Werror -I external/sco-core/include src/offline_host.cpp tools/offline-host/refusal_test.cpp -o offline_host_refusal_test
           ./offline_host_refusal_test
           ./offline_host_refusal_test exception
+          c++ -std=c++20 -Wall -Wextra -Werror -pthread -I src -I external/sco-core/include -DSCO_OFFLINE_G1_HOST tools/inventory_filter_dispatch_test.cpp -o inventory_filter_dispatch_g1
+          ./inventory_filter_dispatch_g1
+          c++ -std=c++20 -Wall -Wextra -Werror -pthread -I src tools/inventory_filter_dispatch_test.cpp -o inventory_filter_dispatch_no_g1
+          ./inventory_filter_dispatch_no_g1
+          c++ -std=c++20 -Wall -Wextra -Werror -pthread -I src -I external/sco-core/include -DSCO_OFFLINE_G1_HOST tools/mission_script_route_test.cpp -o mission_script_route_g1
+          ./mission_script_route_g1
+          c++ -std=c++20 -Wall -Wextra -Werror -pthread -I src tools/mission_script_route_test.cpp -o mission_script_route_no_g1
+          ./mission_script_route_no_g1
+          c++ -std=c++20 -Wall -Wextra -Werror -I external/sco-core/include -DSCO_OFFLINE_G1_HOST src/offline_host.cpp tools/offline-host/refusal_test.cpp -o inventory_filter_no_owner
+          ./inventory_filter_no_owner
           c++ -std=c++20 -Wall -Wextra -Werror -I src -I external/sco-core/include tools/offline-host/capability_refusal_test.cpp -o capability_refusal_test
           ./capability_refusal_test
           python3 tools/test_native_preflight_wiring.py
+          python3 tools/test_native_write_census.py
+          python3 tools/test_check_package_tree.py
+          python3 tools/test_no_host_fallback.py
 
       - name: Owned signature snapshot diagnostics
         run: |
-          cmake -S tools/offline-host -B "$RUNNER_TEMP/offline-owned" -DSCO_HOST_SOURCE_DIR="$GITHUB_WORKSPACE/external/sco-core"
+          cmake -S tools/offline-host -B "$RUNNER_TEMP/offline-owned"
           # Build every registered fixture before running the complete CTest suite.
           cmake --build "$RUNNER_TEMP/offline-owned" --parallel 2
           ctest --test-dir "$RUNNER_TEMP/offline-owned" -N | grep -E 'Test +#[0-9]+: owned_capsule_host$' >/dev/null
           ctest --test-dir "$RUNNER_TEMP/offline-owned" -N | grep -E 'Test +#[0-9]+: owned_capsule_after_app_start$' >/dev/null
+          for scenario in inventory_filter_dispatch_g1 inventory_filter_dispatch_no_g1 inventory_filter_no_owner mission_script_route_g1 mission_script_route_no_g1 mission_script_no_owner flight_ready_worker; do
+            ctest --test-dir "$RUNNER_TEMP/offline-owned" -N | grep -E "Test +#[0-9]+: ${scenario}$" >/dev/null
+          done
           for scenario in refusal reentry wrong-thread failed-start options-copy copy copy-negative retained_reap; do
             ctest --test-dir "$RUNNER_TEMP/offline-owned" -N | grep -E "Test +#[0-9]+: host_report_${scenario}$" >/dev/null
           done
@@ -347,13 +192,31 @@ jobs:
           c++ -std=c++20 -Wall -Wextra -Werror -I external/sco-core/include src/asop_shell.cpp tools/asop-shell/start_failure_test.cpp -o asop_start_failure_test
           ./asop_start_failure_test
 
+      - name: ASOP environment policy (synthetic)
+        run: |
+          c++ -std=c++20 -Wall -Wextra -Werror -I external/sco-core/include tools/asop-shell/environment_test.cpp -o asop_environment_test
+          ./asop_environment_test
+
+      - name: ASOP committed selection retry model
+        run: |
+          c++ -std=c++20 -O1 -g -Wall -Wextra -Werror -pthread -I src tools/asop_selection_notice_test.cpp -o asop_selection_notice_test
+          ./asop_selection_notice_test
+          c++ -std=c++20 -O1 -g -Wall -Wextra -Werror -pthread -fsanitize=address,undefined -fno-omit-frame-pointer -I src tools/asop_selection_notice_test.cpp -o asop_selection_notice_test_asan
+          ./asop_selection_notice_test_asan
+          c++ -std=c++20 -O1 -g -Wall -Wextra -Werror -pthread -fsanitize=thread -I src tools/asop_selection_notice_test.cpp -o asop_selection_notice_test_tsan
+          ./asop_selection_notice_test_tsan
+
       - name: Host menu opt-in and ASOP fixture gate
         run: |
           test -f tools/asop_selection_workflow_test.cpp
           python3 tools/test_host_menu_gate.py
+          python3 tools/test_asop_composition_gate.py
 
-      - name: Headless menu size and tab overflow tests
+      - name: Headless menu size, tab overflow and sidebar navigation tests
         run: python3 tools/check_menu_window.py
+
+      - name: Plain wording on the menu pages players see
+        run: python3 tools/check_menu_wording.py
 
       - name: Install discovery identity and priority tests
         run: python3 tools/check_install_discovery.py
@@ -364,6 +227,9 @@ jobs:
       - name: Release manifest and NPC external wiring tests
         run: |
           python3 tools/test_release_manifest.py
+          python3 tools/test_package_release.py
+          python3 tools/test_rust_dependency_notices.py
+          python3 tools/test_version_agreement.py
           python3 tools/test_npc_release.py
           python3 tools/test_external_release.py
           python3 tools/test_release_plugin_profile.py
@@ -382,6 +248,45 @@ jobs:
             cmp "src/third_party/imgui/$f" "external/sco-core/sdk/third_party/imgui/$f"
           done
           echo "src/third_party/imgui and external/sco-core/sdk/third_party/imgui match"
+
+      - name: Save the exact development SDK for isolated consumer proofs
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: development-sdk-kit
+          path: |
+            ${{ runner.temp }}/sdk-development/first/*
+            ${{ runner.temp }}/sdk-development/sdk-version.txt
+            ${{ runner.temp }}/sdk-development/sdk-sha256.txt
+            ${{ runner.temp }}/sdk-development/core-source.sha
+          if-no-files-found: error
+          retention-days: 7
+
+  development-sdk-proofs:
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025-vs2026]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The POSIX creative proof reads its pinned submodule.
+          submodules: recursive
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: development-sdk-kit
+          path: ${{ runner.temp }}/sdk-development
+      - name: Run isolated consumer proofs against selected development Core
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            python tools/ci-dev-sdk-proofs.py "$RUNNER_TEMP/sdk-development" "$RUNNER_TEMP/development-proofs" --feature titanlink voxel_bridge
+          else
+            python3 tools/ci-dev-sdk-proofs.py "$RUNNER_TEMP/sdk-development" "$RUNNER_TEMP/development-proofs" \
+              --feature creative discord crew spawn build mining teleport quantum contracts titanlink voxel_bridge
+          fi
 
   # Its own job, not a step of `check`: `build` waits for `check`, so a failing scan gate there
   # would also hide whether the sources compile. The two answers are independent. Like every job
@@ -415,99 +320,135 @@ jobs:
       - name: Built-ins include only SDK headers
         run: python3 tools/sdk-headers.py
 
-  # External workflows use only the published SDK; none of these jobs initializes the host submodule.
+  # Compile and trace isolated consumers against the public kit from the product gitlink.
   inspector-sdk-posix:
+    needs: check
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Download published SDK (combined core + game)
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release download sdk-v2.4.0 -R scuba-sc/sco-core -p 'sco-sdk-2.4.0.zip' -p SHA256SUMS -D "$RUNNER_TEMP/sdk-assets"
+          submodules: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: development-sdk-kit
+          path: ${{ runner.temp }}/sdk-development
       - name: Isolated inspector build, full dependency traces, negative controls and checker
-        run: python3 tools/check_inspector_sdk.py --archive "$RUNNER_TEMP/sdk-assets/sco-sdk-2.4.0.zip" --sums "$RUNNER_TEMP/sdk-assets/SHA256SUMS" --work "$RUNNER_TEMP/inspector-proof"
+        run: python3 tools/ci-dev-sdk-proofs.py "$RUNNER_TEMP/sdk-development" "$RUNNER_TEMP/inspector-proof" --feature inspector
 
   inspector-sdk:
+    needs: check
     runs-on: windows-2025-vs2026
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Download published SDK (combined core + game)
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release download sdk-v2.4.0 -R scuba-sc/sco-core -p 'sco-sdk-2.4.0.zip' -p SHA256SUMS -D "$env:RUNNER_TEMP/sdk-assets"
+          submodules: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: development-sdk-kit
+          path: ${{ runner.temp }}/sdk-development
       - name: Isolated MSVC inspector, module workflow, full dependency traces and checker
-        run: python tools/check_inspector_sdk.py --archive "$env:RUNNER_TEMP/sdk-assets/sco-sdk-2.4.0.zip" --sums "$env:RUNNER_TEMP/sdk-assets/SHA256SUMS" --work "$env:RUNNER_TEMP/inspector-proof"
+        run: python tools/ci-dev-sdk-proofs.py "$env:RUNNER_TEMP/sdk-development" "$env:RUNNER_TEMP/inspector-proof" --feature inspector
       - name: Upload enabled inspector release folder
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: inspector-plugin
-          path: ${{ runner.temp }}/inspector-proof/stage/data/plugins
+          path: ${{ runner.temp }}/inspector-proof/inspector/stage/data/plugins
           if-no-files-found: error
           retention-days: 30
 
   npc-sdk-posix:
+    needs: check
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Download published SDK (combined core + game)
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release download sdk-v2.4.0 -R scuba-sc/sco-core -p 'sco-sdk-2.4.0.zip' -p SHA256SUMS -D "$RUNNER_TEMP/sdk-assets"
+          submodules: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: development-sdk-kit
+          path: ${{ runner.temp }}/sdk-development
       - name: Isolated NPC build, lifecycle module test, full dependency traces, negative controls and checker
-        run: python3 tools/check_npc_sdk.py --archive "$RUNNER_TEMP/sdk-assets/sco-sdk-2.4.0.zip" --sums "$RUNNER_TEMP/sdk-assets/SHA256SUMS" --work "$RUNNER_TEMP/npc-proof"
+        run: python3 tools/ci-dev-sdk-proofs.py "$RUNNER_TEMP/sdk-development" "$RUNNER_TEMP/npc-proof" --feature npc
 
   npc-sdk:
+    needs: check
     runs-on: windows-2025-vs2026
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Download published SDK (combined core + game)
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release download sdk-v2.4.0 -R scuba-sc/sco-core -p 'sco-sdk-2.4.0.zip' -p SHA256SUMS -D "$env:RUNNER_TEMP/sdk-assets"
+          submodules: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: development-sdk-kit
+          path: ${{ runner.temp }}/sdk-development
       - name: Isolated MSVC NPC, lifecycle module test, full dependency traces and checker
-        run: python tools/check_npc_sdk.py --archive "$env:RUNNER_TEMP/sdk-assets/sco-sdk-2.4.0.zip" --sums "$env:RUNNER_TEMP/sdk-assets/SHA256SUMS" --work "$env:RUNNER_TEMP/npc-proof"
+        run: python tools/ci-dev-sdk-proofs.py "$env:RUNNER_TEMP/sdk-development" "$env:RUNNER_TEMP/npc-proof" --feature npc
       - name: Upload enabled NPC release folder
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: npc-plugin
-          path: ${{ runner.temp }}/npc-proof/stage/data/plugins
+          path: ${{ runner.temp }}/npc-proof/npc/stage/data/plugins
           if-no-files-found: error
           retention-days: 30
 
-  # Loadout development proofs only: no upload or production release-folder input.
+  # Loadout proofs. The Windows job uploads the enabled loadout plugin folder, which the release job stages
+  # (the player-offline profile ships it enabled; its lists are staged by tools/package_release.py).
   loadout-sdk-posix:
+    needs: check
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Download published SDK (combined core + game)
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release download sdk-v2.4.0 -R scuba-sc/sco-core -p 'sco-sdk-2.4.0.zip' -p SHA256SUMS -D "$RUNNER_TEMP/sdk-assets"
+          submodules: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: development-sdk-kit
+          path: ${{ runner.temp }}/sdk-development
       - name: Validate Loadout module workflows, sanitizers and public dependency boundaries
-        run: python3 tools/check_loadout_sdk.py --archive "$RUNNER_TEMP/sdk-assets/sco-sdk-2.4.0.zip" --sums "$RUNNER_TEMP/sdk-assets/SHA256SUMS" --work "$RUNNER_TEMP/loadout-proof"
+        run: python3 tools/ci-dev-sdk-proofs.py "$RUNNER_TEMP/sdk-development" "$RUNNER_TEMP/loadout-proof" --feature loadout
 
   loadout-sdk:
+    needs: check
     runs-on: windows-2025-vs2026
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Download published SDK (combined core + game)
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release download sdk-v2.4.0 -R scuba-sc/sco-core -p 'sco-sdk-2.4.0.zip' -p SHA256SUMS -D "$env:RUNNER_TEMP/sdk-assets"
+          submodules: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: development-sdk-kit
+          path: ${{ runner.temp }}/sdk-development
       - name: Validate MSVC Loadout module workflows and public dependency traces
-        run: python tools/check_loadout_sdk.py --archive "$env:RUNNER_TEMP/sdk-assets/sco-sdk-2.4.0.zip" --sums "$env:RUNNER_TEMP/sdk-assets/SHA256SUMS" --work "$env:RUNNER_TEMP/loadout-proof"
+        run: python tools/ci-dev-sdk-proofs.py "$env:RUNNER_TEMP/sdk-development" "$env:RUNNER_TEMP/loadout-proof" --feature loadout
+      - name: Upload enabled loadout release folder
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: loadout-plugin
+          path: ${{ runner.temp }}/loadout-proof/loadout/stage/data/plugins
+          if-no-files-found: error
+          retention-days: 30
+
+  offline-boot-patches:
+    runs-on: windows-2025-vs2026
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      - name: Test the production offline boot path without the game
+        run: |
+          cmake -S tools/offline-host -B "$env:RUNNER_TEMP/offline-boot" -G "Visual Studio 18 2026" -A x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build "$env:RUNNER_TEMP/offline-boot" --config Release --target offline_boot_patch_test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ctest --test-dir "$env:RUNNER_TEMP/offline-boot" -C Release -R "^offline_boot_" --no-tests=error --output-on-failure
+          exit $LASTEXITCODE
 
   install-aliases:
     runs-on: windows-2025-vs2026
@@ -539,61 +480,246 @@ jobs:
       - name: Launcher UTF-8 text, glyphs and atomic language settings
         run: python tools/check_launcher_localization.py
 
-  # Contracts: the built-in is gone (G1 refuses builtin inputs with early DataCore), so its
-  # published-SDK proof is what stands between the feature and shipping nothing. Refuses in game
-  # until the missions/economy providers land; no built-in fallback, no host-side tick.
-  contracts-sdk:
+  # Rust launcher. Builds the whole workspace (CLI sc-offline, window, updater, plugin manager, in-game
+  # menu DLL) with the pinned toolchain, runs the unit and flow tests, checks that the release exes import
+  # no dynamic CRT and no network library but WinHTTP, runs the dependency gate, then compares the Rust
+  # exe with a C++ sc-offline.exe built from the same source (status and dry-run text, exit codes, file
+  # trees) and runs the real helper process and named events against a stand-in game process.
+  # Source, build and synthetic evidence only: nothing here runs in game.
+  # Not in CI (run by hand, see docs/rust-launcher.md): the C++ update contract (needs a C++ build with
+  # -DSCO_UPDATE_TEST), the creative plugin proof (needs the plugins-index tools and a built creative.dll)
+  # and the in-game menu host (needs a Core checkout with sco/widgets_view.h).
+  rust-launcher:
+    runs-on: windows-2025-vs2026
+    defaults:
+      run:
+        working-directory: launcher-rs
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      - name: Capability table is current and its wording is honest
+        working-directory: .
+        run: python tools/capabilities.py --core external/sco-core --check
+      - name: The launcher's game build list matches the pinned Core
+        working-directory: .
+        run: python tools/game_builds.py --core external/sco-core --check
+      - name: Install the pinned Rust toolchain
+        run: |
+          channel="$(sed -n 's/^channel *= *"\(.*\)".*/\1/p' rust-toolchain.toml)"
+          rustup toolchain install "$channel" --profile minimal --component clippy --component rustfmt --target x86_64-pc-windows-msvc
+          cargo --version
+      - name: Check Rust formatting
+        run: cargo fmt --check
+      - name: Generate test ZIPs and check corpus determinism
+        run: |
+          python tests/zip-corpus/generate.py --check-inputs
+          PYTHONHASHSEED=1 python tests/zip-corpus/generate.py
+          second="$(mktemp -d)"
+          trap 'rm -rf "$second"' EXIT
+          PYTHONHASHSEED=2 python tests/zip-corpus/generate.py --output "$second"
+          diff -qr tests/zip-corpus/generated "$second"
+      - name: Clippy, warnings are errors
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Generate the C++ MCP replay vectors
+        working-directory: .
+        shell: pwsh
+        run: |
+          $build = Join-Path $env:RUNNER_TEMP "launcher-mcp-vectors"
+          cmake -S tools/launcher-mcp -B "$build" -G "Visual Studio 18 2026" -A x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build "$build" --config Release --target launcher_mcp_dump --parallel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ctest --test-dir "$build" -C Release -R '^launcher_mcp_vectors$' --output-on-failure --no-tests=error
+      # tools/build_rust_release.py is the release build: `cargo build --locked --release --workspace` with the
+      # cargo home, toolchain, workspace and target folder remapped out of the binaries, then a scan of both
+      # release files for build-machine paths. The binaries land in target/release (used by the steps below)
+      # and are copied to RUNNER_TEMP/rust-release for the upload.
+      - name: Build every crate (release, locked, build-machine paths remapped)
+        shell: bash
+        run: python ../tools/build_rust_release.py --target-dir target --out "$RUNNER_TEMP/rust-release"
+      - name: Test every crate (locked)
+        env:
+          SCOL_MCP_VECTORS: ${{ runner.temp }}/launcher-mcp-vectors/vectors.json
+        run: cargo test --locked --workspace
+      - name: Window self test (no window, no GPU; fixture index and TEST key, never a release build)
+        run: cargo run --locked -p scol-ui --features fixtures -- --ui-self-test
+      - name: Build the C++ launcher from the same source for the parity checks
+        working-directory: .
+        shell: pwsh
+        run: |
+          cmake -S . -B build-cpp -G "Visual Studio 18 2026" -A x64
+          cmake --build build-cpp --config Release --target sc-offline --parallel
+      - name: Status and dry-run play match the C++ launcher; stand-in game with the real helper
+        working-directory: .
+        shell: pwsh
+        env:
+          SCOL_SCRATCH: ${{ runner.temp }}\scol-scratch
+        run: |
+          New-Item -ItemType Directory -Force $env:SCOL_SCRATCH | Out-Null
+          $rs = "launcher-rs/target/release"
+          python launcher-rs/tests/status/compare_status.py --cpp build-cpp/bin/Release/sc-offline.exe --rust "$rs/sc-offline.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python launcher-rs/tests/play/compare_dryrun.py --cpp build-cpp/bin/Release/sc-offline.exe --rust "$rs/sc-offline.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python launcher-rs/tests/play/real_standin.py --rust "$rs/sc-offline.exe" --standin "$rs/scol-play-standin.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Install and uninstall match the C++ launcher
+        working-directory: .
+        shell: pwsh
+        env:
+          SCOL_SCRATCH: ${{ runner.temp }}\scol-scratch
+        run: |
+          New-Item -ItemType Directory -Force $env:SCOL_SCRATCH | Out-Null
+          cargo build --locked --release --manifest-path launcher-rs/Cargo.toml -p scol-install --example install_probe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python launcher-rs/tests/install/compare.py --cpp build-cpp/bin/Release/sc-offline.exe --rust launcher-rs/target/release/examples/install_probe.exe --work "$env:SCOL_SCRATCH\install-parity"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: The Rust launcher reports the version of src/version.h
+        working-directory: .
+        shell: pwsh
+        run: |
+          $ver = (Select-String -Path src/version.h -Pattern '^#define\s+SCO_VERSION\s+"([^"]+)"').Matches[0].Groups[1].Value
+          $first = (& "launcher-rs/target/release/sc-offline.exe" help | Select-Object -First 1)
+          $first
+          if ($first -notlike "sc-offline launcher $ver (*") { throw "sc-offline.exe says '$first', src/version.h says $ver" }
+      - name: MCP stdio session against the Rust exe (answers, redacts, writes nothing)
+        working-directory: .
+        shell: pwsh
+        run: |
+          python tools/check_launcher_mcp.py --exe launcher-rs/target/release/sc-offline.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: C++ launcher still matches the golden contract files the Rust crates load
+        working-directory: .
+        run: python tools/check_launcher_contract.py
+      - name: No dynamic CRT import in the release exe
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $dumpbin = & $vswhere -latest -products * -find 'VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe' | Select-Object -First 1
+          if (-not $dumpbin) { throw 'dumpbin.exe not found: the VC tools component is missing on this runner' }
+          foreach ($exe in 'scol-hello.exe', 'sc-offline.exe', 'scol-pm.exe', 'sc_offline_menu.dll') {
+            $out = & $dumpbin /dependents "target\release\$exe"
+            $out
+            if ($out -match '(?i)vcruntime|ucrtbase|msvcp|api-ms-win-crt') { throw "dynamic CRT import found in $exe" }
+          }
+          # WinHTTP is the one network library (the updater and the catalogue); none in scol-hello, scol-pm or the menu.
+          foreach ($exe in 'scol-hello.exe', 'scol-pm.exe', 'sc_offline_menu.dll') {
+            $out = & $dumpbin /dependents "target\release\$exe"
+            if ($out -match '(?i)winhttp|wininet|ws2_32|wsock32') { throw "network library import found in $exe" }
+          }
+      - name: Dependency gate (cargo-deny)
+        run: |
+          # Slow (builds from source), pinned to the version tested locally.
+          cargo install cargo-deny --locked --version 0.21.0
+          cargo deny check
+      - name: Generate Rust dependency notices for the release binaries
+        run: |
+          python ../tools/rust_dependency_notices.py --release-dir "$RUNNER_TEMP/rust-release" \
+            --out "$RUNNER_TEMP/rust-release/RUST_THIRD_PARTY_NOTICES.txt"
+      - name: Upload the Rust launcher, menu and notices
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: rust-launcher-release
+          path: |
+            ${{ runner.temp }}/rust-release/sc-offline.exe
+            ${{ runner.temp }}/rust-release/sc_offline_menu.dll
+            ${{ runner.temp }}/rust-release/RUST_THIRD_PARTY_NOTICES.txt
+          if-no-files-found: error
+          retention-days: 30
+
+  # The read-only MCP server (`sc-offline.exe mcp`): protocol, tools and redaction over a fake platform; headless.
+  # The stdio proof against a built launcher (`--exe`, which also proves the server writes nothing) runs in the
+  # job that builds sc-offline.exe, after "Verify binaries": this job builds no launcher.
+  launcher-mcp:
     runs-on: windows-2025-vs2026
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Download published SDK (combined core + game)
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release download sdk-v2.4.0 -R scuba-sc/sco-core -p 'sco-sdk-2.4.0.zip' -p SHA256SUMS -D "$env:RUNNER_TEMP/sdk-assets"
+          submodules: true
+      - name: MCP protocol, tool schemas, log limits and redaction
+        run: python tools/check_launcher_mcp.py
+
+  # Contracts: the built-in is gone (G1 refuses builtin inputs with early DataCore), so its
+  # isolated SDK proof is what stands between the feature and shipping nothing. Refuses in game
+  # until the missions/economy providers land; no built-in fallback, no host-side tick.
+  contracts-sdk:
+    needs: check
+    runs-on: windows-2025-vs2026
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: development-sdk-kit
+          path: ${{ runner.temp }}/sdk-development
       - name: Isolated MSVC contracts build, read-slice module workflow, full dependency traces and checker
-        run: python tools/contracts_sdk_check.py --archive "$env:RUNNER_TEMP/sdk-assets/sco-sdk-2.4.0.zip" --sums "$env:RUNNER_TEMP/sdk-assets/SHA256SUMS" --work "$env:RUNNER_TEMP/contracts-proof" --slice read
+        run: python tools/ci-dev-sdk-proofs.py "$env:RUNNER_TEMP/sdk-development" "$env:RUNNER_TEMP/contracts-proof" --feature contracts
       - name: Upload enabled contracts release folder
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: contracts-plugin
-          path: ${{ runner.temp }}/contracts-proof/stage/data/plugins
+          path: ${{ runner.temp }}/contracts-proof/contracts/stage/data/plugins
           if-no-files-found: error
           retention-days: 30
 
-  # Proofs: check_creative_sdk.py, check_discord_sdk.py, check_crew_sdk.py, check_spawn_sdk.py, check_build_sdk.py,
-  # check_teleport_sdk.py, check_quantum_sdk.py.
-  # Isolated native features; checker and compiler traces use published archives only.
-  # Every external plugin consumes the one published SDK 2.4.0 stable release.
-  # The archive basename and tag carry the same SDK version.
+  # Isolated native features, built with only public headers from the source-built kit.
   external-sdk:
+    needs: check
     strategy:
       fail-fast: false
       matrix:
-        # mining requires the newly published game SDK; the old pin must refuse, not fall back.
-        feature: [creative, discord, crew, spawn, build, mining, teleport, quantum]
+        feature: [discord, crew, spawn, build, mining, teleport, quantum]
     runs-on: windows-2025-vs2026
-    env:
-      SDK_VERSION: '2.4.0'
-      SDK_TAG: 'sdk-v2.4.0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Download published SDK
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release download "$env:SDK_TAG" -R scuba-sc/sco-core -p "sco-sdk-$env:SDK_VERSION.zip" -p SHA256SUMS -D "$env:RUNNER_TEMP/sdk-assets"
+          submodules: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: development-sdk-kit
+          path: ${{ runner.temp }}/sdk-development
       - name: Build, test, check and stage independent feature
         env:
           FEATURE: ${{ matrix.feature }}
-        run: python "tools/check_${env:FEATURE}_sdk.py" --archive "$env:RUNNER_TEMP/sdk-assets/sco-sdk-$env:SDK_VERSION.zip" --sums "$env:RUNNER_TEMP/sdk-assets/SHA256SUMS" --work "$env:RUNNER_TEMP/feature-proof"
-      - name: Upload published-SDK release folder
+        run: python tools/ci-dev-sdk-proofs.py "$env:RUNNER_TEMP/sdk-development" "$env:RUNNER_TEMP/feature-proof" --feature "$env:FEATURE"
+      - name: Upload independently built release folder
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: external-${{ matrix.feature }}-plugin
-          path: ${{ runner.temp }}/feature-proof/stage/data/plugins
+          path: ${{ runner.temp }}/feature-proof/${{ matrix.feature }}/stage/data/plugins
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 30
+
+  # Creative is its own repository, the external/sc-creative submodule. Its proof runs from the
+  # pinned checkout, before the folder is staged, and uploads the folder under the same artifact
+  # name the release job already collects (external-*-plugin).
+  creative-sdk:
+    needs: check
+    runs-on: windows-2025-vs2026
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: development-sdk-kit
+          path: ${{ runner.temp }}/sdk-development
+      - name: Build, test, check and stage creative from the submodule
+        run: python tools/ci-dev-sdk-proofs.py "$env:RUNNER_TEMP/sdk-development" "$env:RUNNER_TEMP/feature-proof" --feature creative
+      - name: Upload independently built release folder
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: external-creative-plugin
+          path: ${{ runner.temp }}/feature-proof/creative/stage/data/plugins
           if-no-files-found: error
           include-hidden-files: true
           retention-days: 30
@@ -610,10 +736,13 @@ jobs:
           # external/sco-core is built into dinput8.dll.
           submodules: true
 
+      # Two game DLLs from one configure: dinput8.dll with SCO_HOST_MENU_CLIENT=OFF (the configuration every
+      # build run in game used; the default install) and dinput8-rust-menu.dll, the same sources with the menu
+      # client and the Rust menu hook (SCO_BUILD_RUST_MENU_HOST, never run in game).
       - name: Configure (x64)
         run: |
           cmake --version
-          cmake -S . -B build -G "Visual Studio 18 2026" -A x64
+          cmake -S . -B build -G "Visual Studio 18 2026" -A x64 -DSCO_HOST_MENU_CLIENT=OFF -DSCO_BUILD_RUST_MENU_HOST=ON
 
       - name: Build (Release)
         run: cmake --build build --config Release --parallel
@@ -627,7 +756,7 @@ jobs:
           $actual = git -C external/sco-core rev-parse HEAD
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if ($expected -ne $actual) { throw 'Host source differs from the product gitlink' }
-          cmake -S tools/offline-host -B "$env:RUNNER_TEMP/offline-owned" -G 'Visual Studio 18 2026' -A x64 "-DSCO_HOST_SOURCE_DIR=$env:GITHUB_WORKSPACE/external/sco-core"
+          cmake -S tools/offline-host -B "$env:RUNNER_TEMP/offline-owned" -G 'Visual Studio 18 2026' -A x64
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build "$env:RUNNER_TEMP/offline-owned" --config Release --parallel 2
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -635,7 +764,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $testList = $testJson | ConvertFrom-Json
           $names = @($testList.tests | ForEach-Object { $_.name })
-          foreach ($required in @('owned_capsule_host', 'owned_capsule_after_app_start', 'native_activation_refusal', 'product_registry_refusal', 'host_report_refusal', 'host_report_reentry', 'host_report_wrong-thread', 'host_report_failed-start', 'host_report_options-copy', 'host_report_copy', 'host_report_copy-negative', 'host_report_retained_reap')) {
+          foreach ($required in @('asop_selection_file_production', 'asop_selection_file_fault', 'owned_capsule_host', 'owned_capsule_after_app_start', 'native_activation_refusal', 'product_registry_refusal', 'inventory_filter_dispatch_g1', 'inventory_filter_dispatch_no_g1', 'inventory_filter_no_owner', 'mission_script_route_g1', 'mission_script_route_no_g1', 'mission_script_no_owner', 'flight_ready_worker', 'host_report_refusal', 'host_report_reentry', 'host_report_wrong-thread', 'host_report_failed-start', 'host_report_options-copy', 'host_report_copy', 'host_report_copy-negative', 'host_report_retained_reap')) {
             if ($required -notin $names) { throw "Missing required fixture: $required" }
           }
           ctest --test-dir "$env:RUNNER_TEMP/offline-owned" -C Release --no-tests=error --output-on-failure
@@ -648,7 +777,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $dir = 'build/bin/Release'
-          $dll = "$dir/dinput8.dll"; $exe = "$dir/sc-offline.exe"
+          $dll = "$dir/dinput8.dll"; $exe = "$dir/sc-offline.exe"; $rustDll = "$dir/dinput8-rust-menu.dll"
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           $dumpbin = & $vswhere -latest -products * -find 'VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe' | Select-Object -First 1
           $mt = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\mt.exe" | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
@@ -663,7 +792,11 @@ jobs:
           $exports | Select-String 'DirectInput8Create|number of functions|number of names' | ForEach-Object { $_.Line.Trim() }
           Check ([bool]($exports -match '^\s*1\s+\S+\s+DirectInput8Create \(forwarded to C:\\Windows\\System32\\dinput8\.DirectInput8Create\)')) 'dinput8.dll exports DirectInput8Create (ordinal 1), forwarded to System32 dinput8'
 
-          foreach ($f in $dll, $exe) {
+          '--- dinput8-rust-menu.dll exports'
+          $rustExports = & $dumpbin /nologo /exports $rustDll
+          Check ([bool]($rustExports -match '^\s*1\s+\S+\s+DirectInput8Create \(forwarded to C:\\Windows\\System32\\dinput8\.DirectInput8Create\)')) 'dinput8-rust-menu.dll exports DirectInput8Create (ordinal 1), forwarded to System32 dinput8'
+
+          foreach ($f in $dll, $rustDll, $exe) {
             $name = Split-Path $f -Leaf
             "--- $name"
             $machine = (& $dumpbin /nologo /headers $f | Select-String 'machine \(' | Select-Object -First 1).Line.Trim()
@@ -698,6 +831,24 @@ jobs:
             Check (-not $text.Contains($cmd)) "dinput8.dll has no $cmd built-in, linked fallback or legacy NPC tab"
           }
 
+          # The split: dinput8.dll is the SCO_HOST_MENU_CLIENT=OFF build and has no Rust menu hook; the Rust menu
+          # DLL has it. The hook loads sc_offline_menu.dll by name (a wide path and ASCII log text).
+          '--- the two game DLLs differ by the Rust menu hook'
+          $rustBytes = [IO.File]::ReadAllBytes($rustDll)
+          $classicBytes = [IO.File]::ReadAllBytes($dll)
+          function Names-Menu([byte[]]$bytes) {
+            $ascii = [Text.Encoding]::ASCII.GetString($bytes)
+            $wide = [Text.Encoding]::Unicode.GetString($bytes) + [Text.Encoding]::Unicode.GetString($bytes, 1, $bytes.Length - 1)
+            return $ascii.Contains('sc_offline_menu.dll') -or $wide.Contains('sc_offline_menu.dll')
+          }
+          Check (-not (Names-Menu $classicBytes)) 'dinput8.dll (SCO_HOST_MENU_CLIENT=OFF) does not name sc_offline_menu.dll'
+          Check (Names-Menu $rustBytes) 'dinput8-rust-menu.dll names sc_offline_menu.dll (Rust menu hook compiled in)'
+          Check ((Get-FileHash $dll).Hash -ne (Get-FileHash $rustDll).Hash) 'the two game DLLs are different builds'
+          $rustText = [Text.Encoding]::ASCII.GetString($rustBytes)
+          foreach ($needle in 'titanlink.pilot', 'voxel_bridge.toggle', 'multiplayer.host', 'inspector.read', 'npc.spawn', 'npc.observe') {
+            Check (-not $rustText.Contains($needle)) "dinput8-rust-menu.dll has no $needle (same exclusions as dinput8.dll)"
+          }
+
           '--- dinput8.dll manifest'
           & $mt -nologo "-inputresource:$dll;#2" -out:dll.manifest
           $d = Get-Content dll.manifest -Raw
@@ -707,13 +858,23 @@ jobs:
           if ($script:failed) { "$($script:failed) check(s) failed"; exit 1 }
           'all checks passed'
 
+      # The built launcher's read-only MCP server over stdio, in a scratch install: answers, redacts, writes nothing.
+      - name: Launcher MCP stdio proof
+        shell: pwsh
+        run: |
+          python tools/check_launcher_mcp.py --exe build/bin/Release/sc-offline.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       # Release links without debug information, so there is no PDB to upload.
-      - name: Upload DLL + launcher artifact
+      # The C++ sc-offline.exe is the classic fallback: the release ships it as sc-offline-classic.exe
+      # beside the Rust sc-offline.exe (tools/package_release.py renames it).
+      - name: Upload DLL + classic launcher artifact
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: dinput8-release
           path: |
             build/bin/Release/dinput8.dll
+            build/bin/Release/dinput8-rust-menu.dll
             build/bin/Release/sc-offline.exe
           if-no-files-found: error
           retention-days: 30
@@ -733,7 +894,7 @@ jobs:
   # G3 requires a future approved SDK; do not revive host-embedded bridges-test builds.
 
   release:
-    needs: [build, inspector-sdk, npc-sdk, contracts-sdk, external-sdk]
+    needs: [build, rust-launcher, development-sdk-proofs, inspector-sdk, npc-sdk, contracts-sdk, loadout-sdk, external-sdk, creative-sdk]
     runs-on: ubuntu-24.04
     if: startsWith(github.ref, 'refs/tags/v')
     permissions:
@@ -742,12 +903,28 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Download DLL + launcher artifact
+          # tools/check_package_tree.py reads the creative plugin's commands from external/sc-creative.
+          submodules: true
+      - name: Check source provenance before packaging
+        run: python3 tools/ip_audit.py repo
+      # The tag is the version: v<SCO_VERSION> (v0.8.0-rc.1 for SCO_VERSION 0.8.0-rc.1), and the Rust
+      # workspace carries the same version. tools/package_release.py refuses a different tag too; this stops
+      # the job before the package is built.
+      - name: The tag, src/version.h and the Rust version agree
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: python3 tools/test_version_agreement.py
+      - name: Download DLL + classic launcher artifact
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: dinput8-release
           path: built
+
+      - name: Download the Rust launcher, menu and notices artifact
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: rust-launcher-release
+          path: built-rust
 
       - name: Download isolated external feature folders
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
@@ -774,37 +951,87 @@ jobs:
           name: npc-plugin
           path: built-npc
 
+      - name: Download loadout plugin artifact
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: loadout-plugin
+          path: built-loadout
+
       # The player download: everything to play, in one folder, with the DLL CI just built.
+      # tools/package_release.py assembles it (the same script builds a package by hand, see docs/build.md):
+      # the Rust launcher as sc-offline.exe, the C++ launcher as sc-offline-classic.exe, the Rust menu
+      # sc_offline_menu.dll, dinput8.dll, the ini, docs, data and the player-offline plugin profile.
       # manifest.json (#31) lists every other file in the folder with its SHA-256; the launcher's
       # self-update copies only listed files whose hash matches. Writing it fails when the tag
-      # doesn't equal SCO_VERSION in src/version.h. The zip is re-read and checked before upload.
+      # doesn't equal SCO_VERSION in src/version.h. The zip is re-read and checked before upload,
+      # and tools/check_package_tree.py inspects the staged folder.
       - name: Package sc-offline-<tag>.zip
         env:
           TAG: ${{ github.ref_name }}
           SHA: ${{ github.sha }}
         run: |
           set -eu
-          pkg="sc-offline-$TAG"
-          mkdir -p "stage/$pkg"
-          cp built/dinput8.dll built/sc-offline.exe "stage/$pkg/"
-          cp launcher/sc-offline.ini launcher/sc-offline.sh README.md CHANGELOG.md LICENSE THIRD_PARTY_NOTICES.md "stage/$pkg/"
-          git ls-files -z docs | xargs -0 -r cp --parents -t "stage/$pkg/"
-          git ls-files -z data | xargs -0 cp --parents -t "stage/$pkg/"
-          # Ordinary public catalog pack; originals remain user-editable sources.
-          mkdir -p "stage/$pkg/data/plugins/picker_catalog/lists"
-          cp data/ships.txt data/npcs.txt "stage/$pkg/data/plugins/picker_catalog/lists/"
-          # Only the selected player profile is packaged; staging verifies module identity
-          # and disabled-marker defaults before touching the release tree.
-          python3 tools/stage-release-plugins.py --profile player-offline --artifact-root . --destination "stage/$pkg/data/plugins"
-          chmod +x "stage/$pkg/sc-offline.sh"
-          python3 tools/release-manifest.py write "stage/$pkg" --tag "$TAG" --commit "$SHA" --version-h src/version.h
-          (cd stage && zip -qrX "../$pkg.zip" "$pkg")
-          unzip -l "$pkg.zip" | tail -1
-          mkdir roundtrip && unzip -q "$pkg.zip" -d roundtrip
-          python3 tools/release-manifest.py check "roundtrip/$pkg"
-          echo "ZIP=$pkg.zip" >> "$GITHUB_ENV"
+          python3 tools/package_release.py --tag "$TAG" --commit "$SHA" --out stage \
+            --rust-exe built-rust/sc-offline.exe --classic-exe built/sc-offline.exe \
+            --menu-dll built-rust/sc_offline_menu.dll --dinput8 built/dinput8.dll \
+            --rust-notices built-rust/RUST_THIRD_PARTY_NOTICES.txt \
+            --dinput8-rust-menu built/dinput8-rust-menu.dll \
+            --artifact-root . --profile player-offline --check-tree
+          echo "ZIP=stage/sc-offline-$TAG.zip" >> "$GITHUB_ENV"
 
+      # A release candidate (tag with -rc.<n>, for example v0.8.0-rc.1) is always a pre-release and never
+      # Latest, so the stable update channel does not offer it. Testers download the zip from its page; the
+      # pre-release channel offers it to launchers that opted in.
+      - name: Create Release (release candidate)
+        if: contains(github.ref_name, '-rc.')
+        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
+        with:
+          files: |
+            ${{ env.ZIP }}
+            built/dinput8.dll
+          generate_release_notes: true
+          prerelease: true
+          make_latest: false
+          body: |
+            **Release candidate for testers. This is not the final release.** Built from this
+            repository's source: commit `${{ github.sha }}` on `${{ github.ref_name }}`.
+
+            The stable update channel does not offer it, so nobody is moved to it by accident. It is
+            here so that people can try it before the final release is made. Fixes go into another
+            candidate or into the final release.
+
+            **Get it:** download `sc-offline-${{ github.ref_name }}.zip` on this page, extract it into
+            its own folder and run `sc-offline.exe`. Follow "Install and start" in the README; `sc-offline.exe status` shows what the launcher
+            found. `sc-offline.exe` is the Rust launcher; the C++ launcher
+            is in the zip as `sc-offline-classic.exe`, the fallback. The Rust in-game menu is opt-in
+            (`menu = rust` in `sc-offline.ini`). From a 0.7.x launcher, set
+            `update_channel = prerelease` in `sc-offline.ini` and run `sc-offline.exe update`.
+
+            **Test first:** in this order, and stop at the first thing that fails.
+            1. `sc-offline.exe status`: it should find the game and show no leftover PC change.
+               Then double-click `sc-offline.exe`: the window's text should be easy to read, and
+               Home shows your game build with a Build check line under it.
+            2. Play with the default menu (`menu = imgui`): the game starts, the menu opens on M,
+               and equipping gear from the Gear page attaches the items. Then close the game and run
+               `sc-offline.exe status` again.
+            3. The classic launcher, `sc-offline-classic.exe play`.
+            4. The new menu (`menu = rust`).
+
+            **Report:** open an issue on this repository. Say which candidate (`${{ github.ref_name }}`),
+            what you did, what you expected and what happened. Run `sc-offline.exe report` (or
+            Settings > Create report in the window) and attach the zip it writes into `data\reports`:
+            it holds the status check, `mod.log`, `launcher.log` and `Game.log` with your account names
+            replaced. Read it before
+            you attach it. Nothing is sent by the launcher.
+
+            **Go back:** run `sc-offline-classic.exe uninstall` (or `sc-offline.exe uninstall`). It
+            takes the mod out of the game folder and undoes the PC changes. Then download the 0.7.7
+            zip from the releases page and extract it into a folder. `sc-offline.ini` and `data\`
+            (wallet, saved places) can be kept.
+
+            Not run in game. Every runtime path in this candidate is unproven until someone has run it.
       - name: Create Release
+        if: ${{ !contains(github.ref_name, '-rc.') }}
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           files: |
@@ -815,15 +1042,17 @@ jobs:
           # pre-releases. A maintainer may promote one to Latest
           # (`gh release edit <tag> --prerelease=false --latest`) before anyone
           # has played it; the release notes then say it is untested.
-          prerelease: ${{ !startsWith(github.ref_name, 'v1.') }}
+          prerelease: ${{ contains(github.ref_name, '-rc.') || !startsWith(github.ref_name, 'v1.') }}
           body: |
             **Built from this repository's source** — commit `${{ github.sha }}` on
             `${{ github.ref_name }}`.
 
             **Playing:** download `sc-offline-${{ github.ref_name }}.zip`, extract it, and run
-            `sc-offline.exe` (Linux, experimental: `sc-offline.sh`). Do the README's one-time
-            Setup first; `sc-offline.exe status` checks it. `dinput8.dll` is attached on its
-            own for anyone swapping DLLs.
+            `sc-offline.exe` (Linux, experimental: `sc-offline.sh`). Follow "Install and start" in the README;
+            `sc-offline.exe status` shows what the launcher found. `sc-offline.exe` is the Rust launcher;
+            the C++ launcher is in the zip as `sc-offline-classic.exe`, the fallback. The Rust
+            in-game menu is opt-in (`menu = rust` in `sc-offline.ini`). `dinput8.dll` is attached
+            on its own for anyone swapping DLLs.
 
             Every runtime path in a release is unproven until someone has run it.
             If something breaks, send back the matching lines from `mod.log` and

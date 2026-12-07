@@ -1,0 +1,739 @@
+{
+  "schema": 1,
+  "generated_by": "tools/capabilities.py",
+  "registry_schema_version": 2,
+  "registry_sha256": "b485ebf59f3f99c3af56fbae54be058880c69f7000e01ee52330f9df89795079",
+  "release_policy": "Every capability switch is on by default in every release package and is a visible setting the player can turn off. The diagnostic switch is not a feature and is off by default. Only game.loadout.async was seen once in game; nothing else here was run in game.",
+  "switches": [
+    {
+      "name": "SCO_ACTOR_STATS_WRITE",
+      "ini_key": "exp_actor_stats_write",
+      "capabilities": [
+        "game.actor_stats.write"
+      ],
+      "on_value": "1",
+      "release_default": "on",
+      "player_can_turn_off": true,
+      "source": [
+        "src/game/services/actor_stats.cpp"
+      ],
+      "note": "On by default in every release package; a visible setting the player can turn off. The registry says OFF pending in-game confirmation. The release package still sets it on by maintainer decision; you can turn it off. Not run in game."
+    },
+    {
+      "name": "SCO_AUDIO_NATIVE",
+      "ini_key": "exp_audio_native",
+      "capabilities": [
+        "game.audio.triggers",
+        "game.audio.play_once"
+      ],
+      "on_value": "1",
+      "release_default": "on",
+      "player_can_turn_off": true,
+      "source": [
+        "src/game/services/audio_engine.cpp"
+      ],
+      "note": "On by default in every release package; a visible setting the player can turn off. Core currently refuses the native audio adapter even with this on, so both audio capabilities stay off. The switch only asks Core to try. Not run in game."
+    },
+    {
+      "name": "SCO_CVARS_NATIVE",
+      "ini_key": "exp_cvars_native",
+      "capabilities": [
+        "game.cvars.read"
+      ],
+      "on_value": "1",
+      "release_default": "on",
+      "player_can_turn_off": true,
+      "source": [
+        "src/game/services/cvars_production.cpp"
+      ],
+      "note": "On by default in every release package; a visible setting the player can turn off. Not run in game."
+    },
+    {
+      "name": "SCO_INVENTORY_READ",
+      "ini_key": "exp_inventory_read",
+      "capabilities": [
+        "game.inventory.read"
+      ],
+      "on_value": "1",
+      "release_default": "on",
+      "player_can_turn_off": true,
+      "source": [
+        "src/game/services/inventory_host.cpp"
+      ],
+      "note": "On by default in every release package; a visible setting the player can turn off. Not run in game."
+    },
+    {
+      "name": "SCO_LOADOUT_ASYNC",
+      "ini_key": "exp_loadout_async",
+      "capabilities": [
+        "game.loadout.async"
+      ],
+      "on_value": "1",
+      "release_default": "on",
+      "player_can_turn_off": true,
+      "source": [
+        "src/game/services/loadout_engine.cpp"
+      ],
+      "note": "On by default in every release package; a visible setting the player can turn off. Seen once in game: gear was attached through the Gear page. See docs/status.md."
+    }
+  ],
+  "diagnostics": [
+    {
+      "name": "SCO_ENTITIES_DIAG",
+      "ini_key": "exp_entities_diag",
+      "source": [
+        "src/game/services/entities.cpp"
+      ],
+      "release_default": "off",
+      "player_can_turn_off": true,
+      "note": "Installs hooks that patch game functions (the entity streaming functions) only to write log lines, and runs one diagnostic walk that writes to mod.log. Not a capability and no gameplay change. Off by default; turn it on only when asked for a bug report. Not run in game."
+    }
+  ],
+  "not_set_by_launcher": {
+    "SCO_LOADOUT_OUTFIT": "Opens the outfit slots (clothing, hat, head accessory, head horn, jewellery) of game.loadout.outfit on the asynchronous route. The launcher never sets it, so that capability stays off."
+  },
+  "capabilities": [
+    {
+      "capability": "game.asop.selection.file",
+      "service": "game.asop.selection",
+      "registry_default": "OFF",
+      "evidence_level": "synthetic_only",
+      "switch": null,
+      "evidence": "Fixed-document coordinator with synthetic adapter tests. Product file adapter and native terminal integration are not admitted. Not run in game.",
+      "reason": "Core source reads no environment switch for this capability. Only synthetic tests exist for it. Not run in game."
+    },
+    {
+      "capability": "game.audio.triggers",
+      "service": "game.audio",
+      "registry_default": "OFF",
+      "evidence_level": "synthetic_only",
+      "switch": "SCO_AUDIO_NATIVE",
+      "evidence": "Owner-bound trigger and playback tokens, host release cleanup and bounded synthetic provider tests. No native adapter. Not run in game."
+    },
+    {
+      "capability": "game.audio.play_once",
+      "service": "game.audio",
+      "registry_default": "OFF",
+      "evidence_level": "synthetic_only",
+      "switch": "SCO_AUDIO_NATIVE",
+      "evidence": "Independent default-OFF capability with owner-bound tokens, extent-checked v1.1 tail, fault latch until process restart and synthetic provider tests. The native adapter resolves the Wwise one-shot exports by name from the client export directory and refuses to install without a grounded witness that the pump's game object is still registered at submission. Not run in game."
+    },
+    {
+      "capability": "game.inventory.contents.read",
+      "service": "game.inventory.contents",
+      "registry_default": "OFF",
+      "evidence_level": "synthetic_only",
+      "switch": null,
+      "evidence": "Copied bounded container-item read provider with real-host consumer and ABI fixtures; no native adapter. Not run in game.",
+      "reason": "Core source reads no environment switch for this capability. Only synthetic tests exist for it. Not run in game."
+    },
+    {
+      "capability": "game.datacore_live",
+      "service": "game.datacore_live",
+      "registry_default": "OFF",
+      "evidence_level": "synthetic_only",
+      "switch": null,
+      "evidence": "Default-OFF native counted read adapter with validated lifecycle locators, serialized text-blob bytes and inherited record metadata. Requires shell-enforced pre-engine quiescence, lifecycle exclusion and fresh admission. Native writes unavailable. Synthetic service, hook and fault tests. Not run in game.",
+      "reason": "Core source reads no environment switch for this capability. Only synthetic tests exist for it. Not run in game."
+    },
+    {
+      "capability": "game.input.registry",
+      "service": "game.input",
+      "registry_default": "ON",
+      "evidence_level": "synthetic_only",
+      "switch": null,
+      "evidence": "Static metadata lookups only. The C++20 header-only consumer wrapper is available; synthetic checks do not establish live production-provider availability. 1,297 actions, ids 1..1297, re-derived statically from the 4.10.197.2878 action registry. No input dispatch. Not run in game.",
+      "reason": "Core turns this on by itself when its rows resolve. No player switch exists."
+    },
+    {
+      "capability": "teleport",
+      "service": "teleport.spatial",
+      "registry_default": "ON",
+      "evidence_level": "sigcheck_resolved",
+      "switch": null,
+      "evidence": "row resolved on 4.10.196.36804 (sigcheck)",
+      "reason": "Core turns this on by itself when its rows resolve. No player switch exists."
+    },
+    {
+      "capability": "spawn.ship",
+      "service": "spawn.entities",
+      "registry_default": "ON",
+      "evidence_level": "sigcheck_resolved",
+      "switch": null,
+      "evidence": "row resolved on 4.10.196.36804 (sigcheck)",
+      "reason": "Core turns this on by itself when its rows resolve. No player switch exists."
+    },
+    {
+      "capability": "game.actors.local_player",
+      "service": "game.actors",
+      "registry_default": "ON",
+      "evidence_level": "sigcheck_resolved",
+      "switch": null,
+      "evidence": "row resolved on 4.10.196.36804 (sigcheck)",
+      "reason": "Core turns this on by itself when its rows resolve. No player switch exists."
+    },
+    {
+      "capability": "game.actors.spawn_npc",
+      "service": "game.actors",
+      "registry_default": "ON",
+      "evidence_level": "sigcheck_resolved",
+      "switch": null,
+      "evidence": "row resolved on 4.10.196.36804 (sigcheck)",
+      "reason": "Core turns this on by itself when its rows resolve. No player switch exists."
+    },
+    {
+      "capability": "game.actors.despawn",
+      "service": "game.actors",
+      "registry_default": "ON",
+      "evidence_level": "sigcheck_resolved",
+      "switch": null,
+      "evidence": "row resolved on 4.10.196.36804 (sigcheck)",
+      "reason": "Core turns this on by itself when its rows resolve. No player switch exists."
+    },
+    {
+      "capability": "game.actors.health",
+      "service": "game.actors",
+      "registry_default": "ON",
+      "evidence_level": "sigcheck_resolved",
+      "switch": null,
+      "evidence": "row resolved on 4.10.196.36804 (sigcheck)",
+      "reason": "Core turns this on by itself when its rows resolve. No player switch exists."
+    },
+    {
+      "capability": "game.actors.state",
+      "service": "game.actors",
+      "registry_default": "OFF",
+      "evidence_level": "off_pending_probe",
+      "switch": null,
+      "evidence": "OFF pending in-game confirmation",
+      "reason": "Core source reads no environment switch for this capability. Off until an in-game probe settles an open question. Not run in game."
+    },
+    {
+      "capability": "game.actor_stats.read",
+      "service": "game.actor_stats",
+      "registry_default": "ON",
+      "evidence_level": "sigcheck_resolved",
+      "switch": null,
+      "evidence": "row resolved on 4.10.197.2878 (sigcheck); actor.stat_names keeps each named stat on its game index; stat units, range and direction are unconfirmed. Not run in game.",
+      "reason": "Core turns this on by itself when its rows resolve. No player switch exists."
+    },
+    {
+      "capability": "game.actor_stats.write",
+      "service": "game.actor_stats_write",
+      "registry_default": "OFF",
+      "evidence_level": "off_pending_probe",
+      "switch": "SCO_ACTOR_STATS_WRITE",
+      "evidence": "OFF pending in-game confirmation"
+    },
+    {
+      "capability": "game.vehicles.seats",
+      "service": "game.vehicles",
+      "registry_default": "ON",
+      "evidence_level": "sigcheck_resolved",
+      "switch": null,
+      "evidence": "row resolved on 4.10.196.36804 (sigcheck)",
+      "reason": "Core turns this on by itself when its rows resolve. No player switch exists."
+    },
+    {
+      "capability": "game.vehicles.seat",
+      "service": "game.vehicles",
+      "registry_default": "ON",
+      "evidence_level": "sigcheck_resolved",
+      "switch": null,
+      "evidence": "row resolved on 4.10.196.36804 (sigcheck)",
+      "reason": "Core turns this on by itself when its rows resolve. No player switch exists."
+    },
+    {
+      "capability": "game.vehicles.flight_ready",
+      "service": "game.vehicles",
+      "registry_default": "ON",
+      "evidence_level": "sigcheck_resolved",
+      "switch": null,
+      "evidence": "row resolved on 4.10.196.36804 (sigcheck)",
+      "reason": "Core turns this on by itself when its rows resolve. No player switch exists."
+    },
+    {
+      "capability": "game.world.raycast_filtered_many",
+      "service": "game.world.control",
+      "registry_default": "OFF",
+      "evidence_level": "synthetic_only",
+      "switch": null,
+      "evidence": "Bounded scoped multi-hit policy and lifecycle tests; no native grid or hit adapter. Not run in game.",
+      "reason": "Core source reads no environment switch for this capability. Only synthetic tests exist for it. Not run in game."
+    },
+    {
+      "capability": "game.world.raycast_filtered",
+      "service": "game.world.control",
+      "registry_default": "OFF",
+      "evidence_level": "synthetic_only",
+      "switch": null,
+      "evidence": "Synthetic policy only; no verified offline engine adapter: the native single-hit seam installs nothing without the resolved zone/world/grid and a skip-request lifetime. Not run in game.",
+      "reason": "Core source reads no environment switch for this capability. Only synthetic tests exist for it. Not run in game."
+    },
+    {
+      "capability": "game.world.free_camera",
+      "service": "game.world.control",
+      "registry_default": "OFF",
+      "evidence_level": "synthetic_only",
+      "switch": null,
+      "evidence": "Synthetic policy only; no verified offline engine adapter. Not run in game.",
+      "reason": "Core source reads no environment switch for this capability. Only synthetic tests exist for it. Not run in game."
+    },
+    {
+      "capability": "game.world.raycast",
+      "service": "game.world",
+      "registry_default": "ON",
+      "evidence_level": "sigcheck_resolved",
+      "switch": null,
+      "evidence": "row resolved on 4.10.196.36804 (sigcheck)",
+      "reason": "Core turns this on by itself when its rows resolve. No player switch exists."
+    },
+    {
+      "capability": "game.world.camera",
+      "service": "game.world",
+      "registry_default": "ON",
+      "evidence_level": "sigcheck_resolved",
+      "switch": null,
+      "evidence": "row resolved on 4.10.196.36804 (sigcheck)",
+      "reason": "Core turns this on by itself when its rows resolve. No player switch exists."
+    },
+    {
+      "capability": "game.world.free_camera_flag",
+      "service": "game.world",
+      "registry_default": "OFF",
+      "evidence_level": "off_pending_probe",
+      "switch": null,
+      "evidence": "OFF pending in-game confirmation",
+      "reason": "Core source reads no environment switch for this capability. Off until an in-game probe settles an open question. Not run in game."
+    },
+    {
+      "capability": "game.entities.lookup",
+      "service": "game.entities",
+      "registry_default": "OFF",
+      "evidence_level": "synthetic_only",
+      "switch": null,
+      "evidence": "Copied registry/name/typed-presence provider policy and ABI tests; the native point-lookup seam installs nothing without the registry receiver lifetime, so no native adapter binds. Not run in game.",
+      "reason": "Core source reads no environment switch for this capability. Only synthetic tests exist for it. Not run in game."
+    },
+    {
+      "capability": "game.entities.transform",
+      "service": "game.entities",
+      "registry_default": "ON",
+      "evidence_level": "sigcheck_resolved",
+      "switch": null,
+      "evidence": "row resolved on 4.10.196.36804 (sigcheck)",
+      "reason": "Core turns this on by itself when its rows resolve. No player switch exists."
+    },
+    {
+      "capability": "game.entities.spawn",
+      "service": "game.entities",
+      "registry_default": "ON",
+      "evidence_level": "sigcheck_resolved",
+      "switch": null,
+      "evidence": "row resolved on 4.10.196.36804 (sigcheck)",
+      "reason": "Core turns this on by itself when its rows resolve. No player switch exists."
+    },
+    {
+      "capability": "game.entities.class_of",
+      "service": "game.entities",
+      "registry_default": "ON",
+      "evidence_level": "sigcheck_resolved",
+      "switch": null,
+      "evidence": "row resolved on 4.10.196.36804 (sigcheck)",
+      "reason": "Core turns this on by itself when its rows resolve. No player switch exists."
+    },
+    {
+      "capability": "game.entities.query_radius",
+      "service": "game.entities",
+      "registry_default": "OFF",
+      "evidence_level": "off_pending_probe",
+      "switch": null,
+      "evidence": "OFF pending in-game confirmation",
+      "reason": "Core source reads no environment switch for this capability. Off until an in-game probe settles an open question. Not run in game."
+    },
+    {
+      "capability": "game.entities.watch",
+      "service": "game.entities",
+      "registry_default": "OFF",
+      "evidence_level": "off_pending_probe",
+      "switch": null,
+      "evidence": "OFF pending in-game confirmation",
+      "reason": "Core source reads no environment switch for this capability. Off until an in-game probe settles an open question. Not run in game."
+    },
+    {
+      "capability": "game.events.player_spawned",
+      "service": "game.*",
+      "registry_default": "ON",
+      "evidence_level": "sigcheck_resolved",
+      "switch": null,
+      "evidence": "row resolved on 4.10.196.36804 (sigcheck)",
+      "reason": "Core turns this on by itself when its rows resolve. No player switch exists."
+    },
+    {
+      "capability": "game.events.player_died",
+      "service": "game.*",
+      "registry_default": "ON",
+      "evidence_level": "sigcheck_resolved",
+      "switch": null,
+      "evidence": "row resolved on 4.10.196.36804 (sigcheck)",
+      "reason": "Core turns this on by itself when its rows resolve. No player switch exists."
+    },
+    {
+      "capability": "game.events.actor_died",
+      "service": "game.*",
+      "registry_default": "ON",
+      "evidence_level": "sigcheck_resolved",
+      "switch": null,
+      "evidence": "row resolved on 4.10.196.36804 (sigcheck); the same row as player_died, one hook two events",
+      "reason": "Core turns this on by itself when its rows resolve. No player switch exists."
+    },
+    {
+      "capability": "game.events.zone_changed",
+      "service": "game.*",
+      "registry_default": "ON",
+      "evidence_level": "sigcheck_resolved",
+      "switch": null,
+      "evidence": "row resolved on 4.10.196.36804 (sigcheck)",
+      "reason": "Core turns this on by itself when its rows resolve. No player switch exists."
+    },
+    {
+      "capability": "game.events.vehicle_seat",
+      "service": "game.*",
+      "registry_default": "OFF",
+      "evidence_level": "off_pending_probe",
+      "switch": null,
+      "evidence": "OFF pending in-game confirmation",
+      "reason": "Core source reads no environment switch for this capability. Off until an in-game probe settles an open question. Not run in game."
+    },
+    {
+      "capability": "game.events.mission_changed",
+      "service": "game.*",
+      "registry_default": "ON",
+      "evidence_level": "synthetic_only",
+      "switch": null,
+      "evidence": "On as a product default. No rows; published once a bound, admitted game.missions backend reports active missions. Synthetic tests only: backend adapters are synthetic today, so it does not fire. Not run in game.",
+      "reason": "Core turns this on by itself when its rows resolve. No player switch exists."
+    },
+    {
+      "capability": "game.events.loadout_respawn_completed",
+      "service": "game.*",
+      "registry_default": "OFF",
+      "evidence_level": "synthetic_only",
+      "switch": null,
+      "evidence": "Host-side producer seam only; the native hook site and calling convention are unresolved. Not run in game.",
+      "reason": "Core source reads no environment switch for this capability. Only synthetic tests exist for it. Not run in game."
+    },
+    {
+      "capability": "mining.cell",
+      "service": "game.mining",
+      "registry_default": "ON",
+      "evidence_level": "sigcheck_resolved",
+      "switch": null,
+      "evidence": "row resolved on 4.10.196.36804 (sigcheck)",
+      "reason": "Core turns this on by itself when its rows resolve. No player switch exists."
+    },
+    {
+      "capability": "game.creative.god_mode",
+      "service": "game.creative",
+      "registry_default": "ON",
+      "evidence_level": "sigcheck_resolved",
+      "switch": null,
+      "evidence": "row resolved on 4.10.196.36804 (sigcheck)",
+      "reason": "Core turns this on by itself when its rows resolve. No player switch exists."
+    },
+    {
+      "capability": "game.creative.fly",
+      "service": "game.creative",
+      "registry_default": "ON",
+      "evidence_level": "sigcheck_resolved",
+      "switch": null,
+      "evidence": "row resolved on 4.10.196.36804 (sigcheck)",
+      "reason": "Core turns this on by itself when its rows resolve. No player switch exists."
+    },
+    {
+      "capability": "game.creative.ammo",
+      "service": "game.creative",
+      "registry_default": "ON",
+      "evidence_level": "sigcheck_resolved",
+      "switch": null,
+      "evidence": "row resolved on 4.10.196.36804 (sigcheck)",
+      "reason": "Core turns this on by itself when its rows resolve. No player switch exists."
+    },
+    {
+      "capability": "game.creative.ship_ammo",
+      "service": "game.creative",
+      "registry_default": "ON",
+      "evidence_level": "sigcheck_resolved",
+      "switch": null,
+      "evidence": "row resolved on 4.10.196.36804 (sigcheck)",
+      "reason": "Core turns this on by itself when its rows resolve. No player switch exists."
+    },
+    {
+      "capability": "game.hangar.lift",
+      "service": "game.hangar",
+      "registry_default": "OFF",
+      "evidence_level": "off_pending_probe",
+      "switch": null,
+      "evidence": "OFF pending in-game confirmation",
+      "reason": "Core source reads no environment switch for this capability. Off until an in-game probe settles an open question. Not run in game."
+    },
+    {
+      "capability": "game.hangar.atc_cancel",
+      "service": "game.hangar",
+      "registry_default": "OFF",
+      "evidence_level": "off_pending_probe",
+      "switch": null,
+      "evidence": "OFF pending in-game confirmation",
+      "reason": "Core source reads no environment switch for this capability. Off until an in-game probe settles an open question. Not run in game."
+    },
+    {
+      "capability": "game.reputation.checks",
+      "service": "game.reputation",
+      "registry_default": "OFF",
+      "evidence_level": "off_pending_probe",
+      "switch": null,
+      "evidence": "OFF pending in-game confirmation",
+      "reason": "Core source reads no environment switch for this capability. Off until an in-game probe settles an open question. Not run in game."
+    },
+    {
+      "capability": "game.asop.claim_timeout",
+      "service": "game.asop",
+      "registry_default": "OFF",
+      "evidence_level": "off_pending_probe",
+      "switch": null,
+      "evidence": "OFF pending in-game confirmation",
+      "reason": "Core source reads no environment switch for this capability. Off until an in-game probe settles an open question. Not run in game."
+    },
+    {
+      "capability": "game.asop.shard_persisted",
+      "service": "game.asop",
+      "registry_default": "OFF",
+      "evidence_level": "off_pending_probe",
+      "switch": null,
+      "evidence": "OFF pending in-game confirmation",
+      "reason": "Core source reads no environment switch for this capability. Off until an in-game probe settles an open question. Not run in game."
+    },
+    {
+      "capability": "game.contracts.stream_radius",
+      "service": "game.contracts",
+      "registry_default": "OFF",
+      "evidence_level": "off_pending_probe",
+      "switch": null,
+      "evidence": "OFF pending in-game confirmation",
+      "reason": "Core source reads no environment switch for this capability. Off until an in-game probe settles an open question. Not run in game."
+    },
+    {
+      "capability": "game.entities.prefabs",
+      "service": "game.prefabs",
+      "registry_default": "ON",
+      "evidence_level": "synthetic_only",
+      "switch": null,
+      "evidence": "On by default; synthetic admission and ABI fixtures. Observed once in game by the maintainer on build 4.10.200.58746: a prefab placement placed an Outposts item. One or two sessions, recorded as observation text only; not a verification. Windows/MSVC, native SEH and wider gameplay are not verified.",
+      "reason": "Core turns this on by itself when its rows resolve. No player switch exists."
+    },
+    {
+      "capability": "game.loadout.apply",
+      "service": "game.loadout",
+      "registry_default": "OFF",
+      "evidence_level": "synthetic_only",
+      "switch": null,
+      "evidence": "Synthetic and native-boundary checks only; typed engine methods unverified. Not run in game.",
+      "reason": "Core source reads no environment switch for this capability. Only synthetic tests exist for it. Not run in game."
+    },
+    {
+      "capability": "game.loadout.weapons",
+      "service": "game.loadout",
+      "registry_default": "OFF",
+      "evidence_level": "synthetic_only",
+      "switch": null,
+      "evidence": "Synthetic policy only; no verified engine backend. Not run in game.",
+      "reason": "Core source reads no environment switch for this capability. Only synthetic tests exist for it. Not run in game."
+    },
+    {
+      "capability": "game.loadout.async",
+      "service": "game.loadout",
+      "registry_default": "OFF",
+      "evidence_level": "synthetic_only",
+      "switch": "SCO_LOADOUT_ASYNC",
+      "evidence": "Opt-in native spawn/attach/readback adapter, Windows synthetic-object fixture and current-build locator checks. Observed once in game by the maintainer on build 4.10.200.58746: a gear equip through the async route attached items (Game.log AttachmentReceived). One or two sessions, recorded as observation text only; not a verification, and the default is unchanged"
+    },
+    {
+      "capability": "game.loadout.outfit",
+      "service": "game.loadout",
+      "registry_default": "OFF",
+      "evidence_level": "synthetic_only",
+      "switch": null,
+      "evidence": "On only with the async route and the explicit product switch SCO_LOADOUT_OUTFIT=1 (the product host decides its own default); item-port names are consumer-side data, not verified engine rows; hair, hair colour, eyebrow, head, body, eyes and teeth have no slot because this version cannot undo them. Synthetic fixture only. Not run in game.",
+      "reason": "Core source reads no environment switch for this capability. Only synthetic tests exist for it. Not run in game."
+    },
+    {
+      "capability": "game.quantum.control",
+      "service": "game.quantum",
+      "registry_default": "OFF",
+      "evidence_level": "synthetic_only",
+      "switch": null,
+      "evidence": "Production adapter configures at start only when its rows resolve and fresh offline admission is positive; otherwise OFF. It writes four int quantum cvars and one shared drive parameter cell only while holding, saves the prior value first and restores it on every release path. Synthetic fake-engine tests only; not verified on Windows/MSVC. Not run in game.",
+      "reason": "Core source reads no environment switch for this capability. Only synthetic tests exist for it. Not run in game."
+    },
+    {
+      "capability": "game.build.info",
+      "service": "game.build",
+      "registry_default": "ON",
+      "evidence_level": "synthetic_only",
+      "switch": null,
+      "evidence": "No rows: reads TimeDateStamp/SizeOfImage from the running module header and the pack's own verified-build pin; starts only when the numeric mirrors agree with the strings; host-side compile and layout pins checked. Not run in game.",
+      "reason": "Core turns this on by itself when its rows resolve. No player switch exists."
+    },
+    {
+      "capability": "game.gamerules.read",
+      "service": "game.gamerules",
+      "registry_default": "OFF",
+      "evidence_level": "synthetic_only",
+      "switch": null,
+      "evidence": "Read-only snapshot of server GameRules parameters; rows gamerules.params_label/params_sync resolve on 4.10.196.36804 and 4.10.197.2878 in local sco-sigcheck runs; default production backend binds nothing (read returns UNAVAILABLE) and the native read seam installs nothing without a read-only accessor; not verified on Windows/MSVC. Not run in game.",
+      "reason": "Core source reads no environment switch for this capability. Only synthetic tests exist for it. Not run in game."
+    },
+    {
+      "capability": "game.gamerules.params",
+      "service": "game.gamerules",
+      "registry_default": "ON",
+      "evidence_level": "synthetic_only",
+      "switch": null,
+      "evidence": "Static definitions of the 15 GameRules parameter names, checked statically on 4.10.197.2878; types not verified; no values. Not run in game.",
+      "reason": "Core turns this on by itself when its rows resolve. No player switch exists."
+    },
+    {
+      "capability": "game.inventory.read",
+      "service": "game.inventory",
+      "registry_default": "OFF",
+      "evidence_level": "synthetic_only",
+      "switch": "SCO_INVENTORY_READ",
+      "evidence": "Read-only item-port snapshot of the local player (whole attached tree, depth first, 128 ports max with TRUNCATED and total_seen); adapter grounded by static analysis and bound in production behind fail-closed guards; the signature rows resolve against the 4.10.197.2878 executable on disk, and the adapter is exercised against synthetic game objects only; off by default. Not run in game."
+    },
+    {
+      "capability": "game.inventory.layout",
+      "service": "game.inventory",
+      "registry_default": "OFF",
+      "evidence_level": "synthetic_only",
+      "switch": null,
+      "evidence": "Copied stable logical-port identities and roles through an explicitly bound synthetic host producer; no production native layout producer is installed. Not run in game.",
+      "reason": "Core source reads no environment switch for this capability. Only synthetic tests exist for it. Not run in game."
+    },
+    {
+      "capability": "game.private_session",
+      "service": "game.private_session",
+      "registry_default": "ON",
+      "evidence_level": "synthetic_only",
+      "switch": null,
+      "evidence": "On by default (loopback broker, no socket until Host/Join). Synthetic service and ABI checks only; Windows/MSVC, private LAN and EAC inspection are not verified. Not run in game.",
+      "reason": "Core turns this on by itself when its rows resolve. No player switch exists."
+    },
+    {
+      "capability": "game.cvars.read",
+      "service": "game.cvars",
+      "registry_default": "OFF",
+      "evidence_level": "synthetic_only",
+      "switch": "SCO_CVARS_NATIVE",
+      "evidence": "Opt-in Windows reference-integer native read adapter with exact receiver/method checks, fresh admission and synthetic native-object fixtures. Not run in game."
+    },
+    {
+      "capability": "game.cvars.write",
+      "service": "game.cvars_write",
+      "registry_default": "OFF",
+      "evidence_level": "synthetic_only",
+      "switch": null,
+      "evidence": "Production native writes refused pending object and backing lifetime across callbacks/leases; setter and cleanup admission tested with synthetic native objects and actual host Stop. Not run in game.",
+      "reason": "Core refuses production native cvar writes; no switch enables them. Not run in game."
+    },
+    {
+      "capability": "game.economy.read",
+      "service": "game.economy",
+      "registry_default": "OFF",
+      "evidence_level": "synthetic_only",
+      "switch": null,
+      "evidence": "Default provider unavailable until a Windows adapter is supplied. Synthetic callbacks only. Not run in game.",
+      "reason": "Core source reads no environment switch for this capability. Only synthetic tests exist for it. Not run in game."
+    },
+    {
+      "capability": "game.economy.apply",
+      "service": "game.economy",
+      "registry_default": "OFF",
+      "evidence_level": "synthetic_only",
+      "switch": null,
+      "evidence": "Default provider unavailable until a Windows adapter is supplied. Synthetic callbacks only. Not run in game.",
+      "reason": "Core source reads no environment switch for this capability. Only synthetic tests exist for it. Not run in game."
+    },
+    {
+      "capability": "game.missions.read",
+      "service": "game.missions",
+      "registry_default": "OFF",
+      "evidence_level": "synthetic_only",
+      "switch": null,
+      "evidence": "Default provider unavailable until a Windows adapter is supplied. Synthetic callbacks only. Not run in game.",
+      "reason": "Core source reads no environment switch for this capability. Only synthetic tests exist for it. Not run in game."
+    },
+    {
+      "capability": "game.missions.accept",
+      "service": "game.missions",
+      "registry_default": "OFF",
+      "evidence_level": "synthetic_only",
+      "switch": null,
+      "evidence": "Default provider unavailable until a Windows adapter is supplied. Synthetic callbacks only. Not run in game.",
+      "reason": "Core source reads no environment switch for this capability. Only synthetic tests exist for it. Not run in game."
+    },
+    {
+      "capability": "game.missions.progress",
+      "service": "game.missions",
+      "registry_default": "OFF",
+      "evidence_level": "synthetic_only",
+      "switch": null,
+      "evidence": "Default provider unavailable until a Windows adapter is supplied. Synthetic callbacks only. Not run in game.",
+      "reason": "Core source reads no environment switch for this capability. Only synthetic tests exist for it. Not run in game."
+    },
+    {
+      "capability": "game.missions.scripts",
+      "service": "game.missions",
+      "registry_default": "OFF",
+      "evidence_level": "synthetic_only",
+      "switch": null,
+      "evidence": "Default provider unavailable until a Windows adapter is supplied. Synthetic callbacks only. Not run in game.",
+      "reason": "Core source reads no environment switch for this capability. Only synthetic tests exist for it. Not run in game."
+    },
+    {
+      "capability": "game.mining",
+      "service": "game.mining",
+      "registry_default": "OFF",
+      "evidence_level": "synthetic_only",
+      "switch": null,
+      "evidence": "Off by default; synthetic provider tests only; native adapter not verified on Windows. Not run in game.",
+      "reason": "Core source reads no environment switch for this capability. Only synthetic tests exist for it. Not run in game."
+    },
+    {
+      "capability": "game.relocation",
+      "service": "game.relocation",
+      "registry_default": "ON",
+      "evidence_level": "synthetic_only",
+      "switch": null,
+      "evidence": "ON only while the host certifies offline admission, the engine rows resolve, a live player and a known star system exist and the product switch is on; otherwise OFF. Portable and Windows/MSVC synthetic provider and ABI tests. Not run in game.",
+      "reason": "Core turns this on by itself when its rows resolve. No player switch exists."
+    },
+    {
+      "capability": "game.relocation.position",
+      "service": "game.relocation",
+      "registry_default": "OFF",
+      "evidence_level": "synthetic_only",
+      "switch": null,
+      "evidence": "Explicit position-only request and shared provider/socket fixtures; no native position transport, independent target-instance/epoch producer or fresh readback adapter. Existing FullPose adapter does not supply this path. Portable and Windows/MSVC synthetic provider and ABI tests. Not run in game.",
+      "reason": "Core source reads no environment switch for this capability. Only synthetic tests exist for it. Not run in game."
+    },
+    {
+      "capability": "game.pak.all_files",
+      "service": "game.pak",
+      "registry_default": "OFF",
+      "evidence_level": "off_pending_probe",
+      "switch": null,
+      "evidence": "OFF pending in-game confirmation",
+      "reason": "Core source reads no environment switch for this capability. Off until an in-game probe settles an open question. Not run in game."
+    }
+  ]
+}

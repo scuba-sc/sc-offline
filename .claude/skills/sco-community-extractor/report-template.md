@@ -10,7 +10,7 @@ target_game_build:
   starcitizen_exe_sha256: "<64-hex sha256 or UNKNOWN>"
 fork_lineage:
   sc_offline_base_ref: "<tag or commit SHA, e.g. v0.7.8.3 / e0f0d8f>"
-  sco_core_base_ref: "<tag or commit SHA, e.g. sdk-v2.3.0 / cce4895>"
+  sco_core_base_ref: "<full Core commit: product gitlink or actual source override>"
   head_commit: "<commit SHA>"
   measured_commits_ahead: <int>
   measured_files_changed: <int>

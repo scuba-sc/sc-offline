@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Standalone spawn module proof from checksum-verified published SDK 2.4.0 (sdk-v2.4.0).
+"""Standalone spawn module proof from a checksum-verified development SDK.
 
 Reuses the inspector archive/dependency machinery, never host include paths.
 POSIX supports ASan/UBSan plus a physically partial-pointer red arm.
@@ -13,8 +13,8 @@ import shutil
 import sys
 
 sys.dont_write_bytecode = True
-from check_inspector_sdk import (SDK_VERSION, SDK_SHA256, contained, explicit_preflight_pin,
-                                 run, trace_posix, trace_windows, verify_extract)
+from check_inspector_sdk import (add_sdk_proof_options, add_windows_toolchain_options, windows_cmake_args,
+                                 contained, sdk_identity, run, trace_posix, trace_windows, verify_extract)
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -25,23 +25,21 @@ def main(args):
         raise AssertionError('Spawn proof must live outside the host checkout')
     if args.sanitizers and os.name == 'nt':
         raise AssertionError('This sanitizer workflow is POSIX-only')
-    pin = explicit_preflight_pin(args)
+    identity = sdk_identity(args)
     work.mkdir(parents=True, exist_ok=False)
-    sdk, public = verify_extract(args.archive.resolve(), args.sums.resolve(), work / 'sdk', pin=pin)
-    if args.candidate:
-        print('Explicit unpublished development compatibility preflight; SHA-256 ' + pin[1])
+    sdk, public = verify_extract(args.archive.resolve(), args.sums.resolve(), work / 'sdk', identity)
     source = work / 'source'
     (source / 'plugins').mkdir(parents=True)
     shutil.copytree(ROOT / 'plugins/spawn', source / 'plugins/spawn')
     shutil.copy2(ROOT / 'plugins/picker.h', source / 'plugins/picker.h')
     (source / 'tools').mkdir()
-    for name in ('spawn_workflow_test.cpp', 'asop_selection_workflow_test.cpp', 'workflow_module.h'):
+    for name in ('spawn_workflow_test.cpp', 'asop_selection_workflow_test.cpp', 'workflow_module.h', 'panel_dump.h'):
         shutil.copy2(ROOT / 'tools' / name, source / 'tools' / name)
     build = work / 'plugin-build'
     configure = ['cmake', '-S', source / 'plugins/spawn', '-B', build,
                  '-DSCO_SDK_INCLUDE_DIR=' + str(sdk / 'include'), '-DSCO_WORKFLOW_TESTS=ON',
                  '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON', '-DSCO_SPAWN_DEPENDENCY_TRACE=ON']
-    configure += (['-G', 'Visual Studio 18 2026', '-A', 'x64'] if os.name == 'nt'
+    configure += (windows_cmake_args(args) if os.name == 'nt'
                   else ['-G', 'Unix Makefiles'])
     run(configure, work)
     run(['cmake', '--build', build, '--config', 'Release', '--target', 'spawn-module-test'], work)
@@ -70,7 +68,7 @@ def main(args):
     checker_build = work / 'checker-build'
     configure = ['cmake', '-S', sdk, '-B', checker_build]
     if os.name == 'nt':
-        configure += ['-G', 'Visual Studio 18 2026', '-A', 'x64']
+        configure += windows_cmake_args(args)
     run(configure, work)
     run(['cmake', '--build', checker_build, '--config', 'Release', '--target', 'sco-plugin-check'], work)
     checker = checker_build / ('Release/sco-plugin-check.exe' if os.name == 'nt' else 'sco-plugin-check')
@@ -146,20 +144,19 @@ def main(args):
         run(['cmake', '--build', build, '--target', 'spawn-module-test'], work)
         workflow()
         trace_posix(build, source, sdk, public, feature='spawn')
-    identity = 'unpublished development compatibility preflight' if args.candidate else 'published stable SDK 2.4.0'
-    print('Spawn SDK proof: PASS (' + identity + '; synthetic, not run in game)')
+    print('Spawn development SDK proof: PASS (synthetic, not run in game)')
+
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    add_sdk_proof_options(parser)
+    parser.add_argument('--sanitizers', action='store_true', help='POSIX ASan/UBSan and physical partial-tail red arm')
+    parser.add_argument('--generator', default='Visual Studio 18 2026',
+                        choices=('Visual Studio 16 2019', 'Visual Studio 17 2022', 'Visual Studio 18 2026'),
+                        help='Windows Visual Studio generator for MSBuild dependency proofs')
+    add_windows_toolchain_options(parser)
+    return parser.parse_args(argv)
 
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--archive', type=Path, required=True)
-    parser.add_argument('--sums', type=Path, required=True)
-    parser.add_argument('--work', type=Path, required=True, help='New directory outside checkout')
-    parser.add_argument('--sdk-version', default=SDK_VERSION)
-    parser.add_argument('--sdk-sha256', default=SDK_SHA256)
-    parser.add_argument('--candidate', action='store_true', help='Explicit unpublished preflight archive')
-    parser.add_argument('--archive-sha256', help='Required independent locked SHA-256 with --candidate')
-    parser.add_argument('--sdk-source', help='Exact full Core source commit for candidate')
-    parser.add_argument('--sdk-profile', help='Candidate SDK profile (legacy)')
-    parser.add_argument('--sanitizers', action='store_true', help='POSIX ASan/UBSan and physical partial-tail red arm')
-    main(parser.parse_args())
+    main(parse_args())

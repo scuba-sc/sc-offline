@@ -1,33 +1,78 @@
-# Plugin UI: menu tabs, overlays and hotkeys
+# Plugin UI: menu pages, overlays and hotkeys
 
-sc-offline's menu (**M**) is a shell over sco-core's `sco.ui` service ([sco-core docs/ui.md](https://github.com/scuba-sc/sco-core/blob/main/docs/ui.md)). Every feature tab is registered by its built-in plugin, and a plugin can add its own tab, overlay and hotkeys the same way. This page covers what sc-offline adds to sco-core's contract.
+The in-game menu (**M**) is a shell over sco-core's `sco.ui` service ([sco-core docs/ui.md](https://github.com/scuba-sc/sco-core/blob/main/docs/ui.md)). The host registers no feature pages. Vehicles, Crew, NPCs, Player, Squadron 42, Build and the inspector come from plugins through `sco.widgets`, and the host's ImGui adapter draws them. A plugin can also add its own page, overlay and hotkeys through `sco.ui`. This page covers what sc-offline adds to the `sco.ui` contract.
 
-## Tabs
+## The new menu (opt-in)
 
-The menu shows the tabs registered through `sco.ui` by ascending `order`, ties in registration order, then sc-offline's own **Menu** tab, which is always last. A badge appears after the title, as in `UI probe (3)`. The built-ins' tabs and their orders:
+From 0.8.0 the mod can show a second menu, written in Rust (`sc_offline_menu.dll`, crate `scol-menu`, drawn with egui). The classic menu, drawn with ImGui and described on the rest of this page, is the default (`menu = imgui`).
 
-| Order | Tab | Registered by | Id |
-| ---: | --- | --- | --- |
-| 100 | Player | `loadout` | `loadout.player` |
-| 200 | Travel | `quantum` | `quantum.travel` |
-| 300 | Vehicles | `spawn` | `spawn.vehicles` |
-| 400 | Crew | `crew` | `crew.crew` |
-| 500 | reserved (NPC UI pending SDK widgets) | — | — |
-| 600 | Build | `build` | `build.build` |
-| 650 | Multiplayer | `multiplayer` | `multiplayer.session` |
-| 700 | Squadron 42 | `loadout` | `loadout.sq42` |
-| — | Menu | sc-offline | (not in `sco.ui`) |
+**Turn it on.** Choose **New (not tested in game yet)** under **Settings > In-game menu** in the launcher window, or set `menu = rust` in `sc-offline.ini`. The change takes effect on the next Play. It needs two things:
 
-To put a tab between two of these, give it an order in between. An order above 700 puts it after Squadron 42 (the optional bridges' **Titanfall** and **Voxel** tabs take 800 and 810 in builds that include them). `teleport`, `contracts` and `mining` have no page of their own: their controls sit on the Player, Vehicles and Travel tabs, or they have no menu controls at all. The creative plugin has none either: the Player and Vehicles tabs' cheat checkboxes run its commands.
+- the Rust launcher, `sc-offline.exe`;
+- `dinput8-rust-menu.dll` beside the launcher. It is the same mod built with `SCO_HOST_MENU_CLIENT=ON`, which adds the menu hook. With `menu = rust` the launcher installs it into the game folder under the name `dinput8.dll`. In every other case it installs the default `dinput8.dll`, built with `SCO_HOST_MENU_CLIENT=OFF`.
 
-NPC is now an external command-first plugin (`npc.spawn`, `npc.observe`, `npc.remove`,
-`npc.clear`), with no tab or new ImGui coupling. Its old NPC menu is unavailable pending
-renderer-neutral widgets ([sco-core #139](https://github.com/scuba-sc/sco-core/issues/139));
-Crew retains its existing host archetype picker. Inspector is command-only too.
+The classic launcher always installs the default `dinput8.dll`. With `menu = rust` it shows the classic menu, and `mod.log` gets one line saying the new menu needs the Rust launcher. [The decision](decisions.md#2026-11-18-two-game-dlls) says why there are two DLLs.
+
+**What it shows.** `sco.widgets` pages only, read through Core's widgets view (`sco/widgets_view.h`) and answered with the same events. Every shipped plugin page is a `sco.widgets` page, so they all appear. A page that is only a `sco.ui` ImGui tab (a draw callback) does not appear; it opens through the menu's "Classic pages" entry.
+
+**Which key.** The new menu opens on **M**, the classic menu's key. While it is selected and healthy, M does not open the classic window. If the new menu reports itself broken, M goes back to the classic menu. To use another key, set the Windows environment variable `SC_OFFLINE_MENU_KEY` to a letter or `F1` to `F12` before you start the launcher.
+
+**If it cannot start.** A missing `sc_offline_menu.dll`, a wrong ABI or a Core with no widgets view leaves the classic menu in place and writes one `[menu]` line to `mod.log` (`rust menu started` when it worked).
+
+**Not done yet:** a Settings page in the new menu, memory of window size and position (`menu-window.ini`, `menu-view.ini`), a cursor clip, and a background image. Design and status: [rust-menu.md](rust-menu.md). The new menu, its hook and the M-key handoff have not been run in game; [Status](status.md#ships-in-080-but-not-run-in-game) has the rest.
+
+Plugin authors: nothing changes. Keep drawing pages with `sco.widgets`, and give a tag to every control that must survive a republish.
+
+## Pages and the sidebar
+
+The menu is a sidebar of pages on the left and the open page on the right, with the status strip along the bottom. A page is a `sco.widgets` panel (what every shipped plugin uses), a `sco.ui` tab (ImGui drawing, below), or the menu's own **Menu settings**. Each page opens under a header: its name, then one line that says what it is for.
+
+[`src/menu_navigation.h`](../src/menu_navigation.h) decides where a page goes, by its id only (a title can't move a page). The pages sc-offline ships, in the order a player sees them:
+
+| Section | Page | Id |
+| --- | --- | --- |
+| Character | Gear | `loadout.player` |
+| | Saved outfits | `gear_presets.main` |
+| Travel | Travel | `quantum.travel` |
+| | Saved spots | `teleport.travel` |
+| Ships & vehicles | Ships & vehicles (with **Your own ships**, `spawn.asop`, under it) | `spawn.vehicles` |
+| Build | Build | `build.picker` |
+| | Creative | `creative.panel` |
+| People | Crew | `crew.crew` |
+| | Characters | `npc.npcs` |
+| Squadron 42 | Squadron 42 | `loadout.sq42` |
+| Multiplayer | Multiplayer | `multiplayer.session` |
+| More plugins | any page sc-offline doesn't know, under the plugin's own title | |
+| More plugins | Titanfall link, Voxel link (optional bridges, off by default) | `titanlink.titanfall`, `voxel_bridge.voxel` |
+| Settings | Menu settings | (the menu's own) |
+| Developer | Inspector, UI probe (test plugin) | `inspector.main`, `ui_probe.main` |
+
+Gear and Squadron 42 belong to the `loadout` plugin, which ships with 0.8.0. Saved outfits belongs to `gear_presets`, which does not ship. Pages in **Developer** appear only when **Menu settings > Show developer pages** is on. The open page and that switch are remembered in `menu-view.ini`, next to `mod.log`. A badge appears after a page's name, as in `UI probe (3)`. A page sc-offline doesn't know goes under **More plugins**, after the known ones; its header line says which plugin added it. Unknown pages keep the order the host lists them in: `sco.ui` tabs by their `order`, then widget panels. Known pages always take the place the table above gives them, whatever their `order`.
+
+`teleport` (F7/F8), `contracts` and `mining` run mostly from keys and commands. `inspector` is read-only and for developers.
+
+## Writing a page for players
+
+Players open this menu in the middle of a game. Every page has to make sense to someone who has never seen the source, the SDK or the logs. These rules apply to every visible string: panel titles, labels, buttons, list rows, hints and status lines. Logs and command names keep their technical names.
+
+1. **Say what it does, in the player's words.** "Spawn ship", "Get in", "Remove all my ships". Buttons start with a verb. Sentence case.
+2. **No internals on screen.** No ids or command names (`build.place`, `spawn.ship_options`), capability names (`game.inventory.read`), versions (`(1.2)`, `requires loadout 1.1`), gate or task numbers (`G2`, `S1`), or words from the code: archetype, owned, ticket, session ticket, phase, catalog, pagination, payload, slot id, job, retained, preview, orchestration, SDK, adapter, GameRules. Show a game class name only where there is nothing better. Then clean it for reading (`PrettyBuildName`); the raw name can go in a tooltip on a page that submits 1.1 nodes.
+3. **No button that can only fail.** A control that can never work on this build is left out. A control that works only sometimes is shown disabled (`SCO_WIDGET_DISABLED`), with the reason in one plain sentence ("Choose a ship first.", "Ready to fly needs the pilot seat."): in its tooltip on a page that submits 1.1 nodes, otherwise as a label line right next to it. The shipped pages submit 1.0 nodes and use the label line.
+4. **Group the page.** Put related controls in a labelled `COLUMN` (it renders as a section heading), in the order the player uses them: choose, adjust, do, then manage what was made. Put buttons that belong together in one `ROW`. Keep the main action next to what it acts on.
+5. **Results speak plainly.** A status line says what happened and what to do next ("Spawned a Cutlass Black 30 m ahead. Press F to get in."). A refusal says why, without the internal reason code. On a page that submits 1.1 nodes, give problems severity `WARNING` or `ERROR`, so they don't read like normal text. Keep two texts for every result: the technical one for the command reply and `mod.log`, and the plain one for the page.
+6. **Lists the player chooses from** show readable names, with a search box above them when they are long.
+
+Three checks keep this true:
+
+- `tools/check_menu_wording.py` (CI) reads the string literals in the page sources for the internal words above. A technical string that never reaches a page goes in its allow-list, with the reason.
+- The plugins' workflow tests scan the words of every panel they receive, which covers the result sentences built at run time.
+- Every fixture that receives panels checks them against the host's tree rules ([`tools/panel_dump.h`](../tools/panel_dump.h)). The host refuses a tree that breaks them, and the page then disappears in game.
+
+To look at the pages without the game, run the workflow tests with `SCO_PANEL_DUMP=<file>`, then `python tools/menu_preview/run.py --dump <file> --out <folder>` (Windows). It draws every page with the menu's own shell, theme and widget renderer into PNG files. The content is the tests' synthetic data, so it is not a screenshot of the game.
 
 ## Drawing: ImGui through sc-offline's frame
 
-A draw callback gets `frame`, which is sc-offline's `ImGuiContext*`. It is valid **only during that call** and only on the game thread, the only thread sco-core runs draws on. The callback draws the tab's body inside the menu window, below the tab bar and above the status strip, and the window's scrolling child is already open. Overlays draw after the menu window, once per menu frame.
+A draw callback gets `frame`, which is sc-offline's `ImGuiContext*`. It is valid **only during that call** and only on the game thread, the only thread sco-core runs draws on. The callback draws the page's body inside the menu window, below the page header and above the status strip, and the page's scrolling child is already open. Overlays draw after the menu window, once per menu frame.
 
 ImGui is **optional for plugins**: commands, events, settings and hotkeys work without linking it. A plugin that cannot establish this host-specific drawing contract must skip tabs/overlays and keep its non-UI features working. The frozen `sco_api.h` 1.1 C ABI and `sco.ui` table cover callout registration and layout, **not** the memory behind `frame`. Sharing an `ImGuiContext*` is **third-party ABI coupling**, not compatibility across arbitrary ImGui versions.
 
@@ -51,9 +96,9 @@ static void DrawMyTab(void* frame, void*) {
 
 [`tools/test-plugins/ui_probe`](../tools/test-plugins/ui_probe/ui_probe.cpp) is a complete example; `CMakeLists.txt` builds it against the `imgui` library target. A different ImGui version or `imconfig.h` is undefined behaviour.
 
-We chose direct ImGui calls rather than a C drawing shim, so a plugin can use the same widgets as built-ins. This is a deliberately version-locked product contract: Dear ImGui does not guarantee backward or forward ABI compatibility. Context/allocator binding does not negotiate versions, detect incompatible layouts or make arbitrary DLL builds safe. Rebuild drawing plugins when the host's ImGui snapshot, configuration or ABI-affecting build settings change; do not rely on crash guards to recover from corrupted native state.
+Drawing with direct ImGui calls is a version-locked product contract. Dear ImGui does not promise ABI compatibility, and binding the context and allocator neither negotiates versions nor makes an arbitrary DLL build safe. Rebuild drawing plugins when the host's ImGui snapshot, configuration or ABI-affecting build settings change, and do not rely on crash guards to recover from corrupted native state.
 
-The immutable host source pin is `1ee0727cc63866a95e709ae61dd5dd355b511253`. [`tools/imgui-pin.py`](../tools/imgui-pin.py) pins SHA-256 for all 15 vendored implementation, backend, configuration, header and licence inputs, and separately compares the three public SDK files with the pinned sco-core submodule. The exact bytes—not just **1.92.8 WIP** / **19277**—must match. CI runs the pin gate and [`tools/test_imgui_pin.py`](../tools/test_imgui_pin.py), which rejects same-label source drift, matching drift on both sides, SDK-only drift and missing inputs. Intentional upgrades must hand-edit the pin and provenance together; there is no auto-update mode. The implementation/private headers are not added to the public SDK. These source checks are not game-runtime or compiler-configuration certification.
+The host pins its vendored ImGui to source `1ee0727cc63866a95e709ae61dd5dd355b511253`. [`tools/imgui-pin.py`](../tools/imgui-pin.py) pins the SHA-256 of all 15 vendored implementation, backend, configuration, header and licence files, and compares the three public SDK files with the pinned sco-core submodule. The exact bytes must match, not just **1.92.8 WIP** / **19277**. CI runs the pin gate and [`tools/test_imgui_pin.py`](../tools/test_imgui_pin.py). An intentional upgrade edits the pin and its provenance by hand; there is no auto-update. These are source checks, not compiler-configuration or runtime checks.
 
 **Crashes.** Each draw runs as a callout of its plugin under sco-core's crash guard. When a draw faults, sco-core disables that plugin and removes its tabs, badges, overlays and hotkeys. Around every draw, the menu stores ImGui's stack state and restores it afterwards (`ErrorRecoveryStoreState`), so a draw that faulted half-way, or forgot an `End*()`, doesn't break the rest of the frame. `mod.log` records `[menu] tab <id> (<title>) crashed; plugin '<id>' is disabled`, with sco-core's own crash line next to it.
 
@@ -68,11 +113,11 @@ When a key is pressed while the game or the menu is in front (and the menu isn't
 | Key | Does | How |
 | --- | --- | --- |
 | **M** | Opens and closes the menu | Reserved by sc-offline |
-| **F6** | `build.toggle` | Bound by the `build` built-in |
-| **F7** | `teleport.save` | Bound by the `teleport` built-in |
-| **F8** | `teleport.go` | Bound by the `teleport` built-in |
+| **F6** | `build.toggle` | Bound by the `build` plugin |
+| **F7** | `teleport.save` | Bound by the `teleport` plugin |
+| **F8** | `teleport.go` | Bound by the `teleport` plugin |
 | **R**, **[**, **]**, **Backspace** | Build mode: rotate, reach closer, reach farther, undo | Reserved by sc-offline (used only while build mode is on) |
-| **Caps Lock** (hold) | Quantum boost while held | Read by sc-offline's quantum code. It is a held key, not a chord, and the chord grammar has no Caps Lock |
+| **Caps Lock** (hold) | Quantum boost while held | Read by the quantum plugin. It is a held key, not a chord, and the chord grammar has no Caps Lock |
 | Left mouse button | Build mode: place | Read by build mode, not a chord |
 
-Built-ins load before any plugin folder, so their bindings are in place before a plugin can ask for F6, F7 or F8. Binding a reserved chord is refused with `<chord> is reserved by the host`.
+Binding a reserved chord is refused with `<chord> is reserved by the host`.
