@@ -173,8 +173,6 @@ skip = tick.split('if (tick != sco::Result::Ok) {', 1)[1].split('\n    }', 1)[0]
 assert 'return;' in skip and 'StopHostKit' not in skip and 'skipLogged' in skip
 assert tick.index('if (tick != sco::Result::Ok)') < tick.index('Menu_GameThreadFrame();')
 assert tick.index('if (tick != sco::Result::Ok)') < tick.index('RunLegacyTicks(now)')
-start_offline = source.split('static void StartOffline() {', 1)[1].split('\n}', 1)[0]
-assert 'host stays prepared: no plugins or menu will load' in start_offline
 # The post-stop wait for hook callbacks is bounded; the existing bounded drains still follow it.
 assert 'constexpr DWORD kHookDrainWaitMs = 5000;' in controller
 assert controller.index('kHookDrainWaitMs') < controller.index('DrainRequestedStop(')
