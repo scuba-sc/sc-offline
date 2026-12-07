@@ -2,7 +2,7 @@
 
 Copyable plugin sources with their own IDs, plus scripts that prove them against a development SDK built from Core source. For the tutorial itself (static discovery, building from an archive, checking, installing and reloading), use [sco-core's SDK and MCP tutorial](https://github.com/scuba-sc/sco-core/blob/main/docs/sdk-mcp-tutorial.md).
 
-Create the combined development kit from the selected Core checkout, then pass its recorded identity to the copy and proof script. Both output directories must be new and outside the checkout:
+From the sc-offline checkout root with `external/sco-core` initialized, build the combined development kit from the pinned Core source and pass its recorded identity to the copy and proof script. This uses the current 2.5.0 line, not an older Core release download. Both output directories must be new and outside the checkout:
 
 ```sh
 assets=/absolute/new/path/sdk-development

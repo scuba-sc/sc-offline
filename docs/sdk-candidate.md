@@ -6,6 +6,18 @@ The sc-offline commit records one Core revision, the `external/sco-core` gitlink
 
 The host builds from full Core source at the gitlink or an explicit `SCO_CORE_DIR` override. Standalone plugins use only the extracted public `legacy` kit built from that source. `sdk/VERSION` identifies the Core source SDK; `sdk/DEVELOPMENT_VERSION` names the development kit built with `--development`. Neither version label identifies the Core commit, plugin ABI, game pack or game build. Record those separately along with a kit digest when reporting proof results. See [SDK workflows](sdk-workflows.md) for both local kit builds and isolated proofs.
 
+| Development coordinate | Current value | Source |
+|---|---|---|
+| Core source SDK shown by the launcher | `2.5.0` | `external/sco-core/sdk/VERSION` |
+| Public development kit | `2.5.0-dev.1` | `external/sco-core/sdk/DEVELOPMENT_VERSION` |
+| Core candidate target (not published) | `sdk-v2.5.0-rc.1` | `external/sco-core/sdk/CANDIDATE_TAG` |
+| Existing host plugin API | `1.1` | Core `include/sco_api.h` |
+| Star Citizen game pack / verified static game build | `0.8.1` / `4.10.200.58746` | Selected Core game pack and build metadata |
+
+Use the files at the selected Core revision if they differ from this table. The SDK 2.5.0 label does not require an API 2 host. A plugin can target an older API 1.x minor with `SCO_PLUGIN_TARGET_API_MINOR` or the scaffold option `--target-api`; guard newer calls by table extent. Core's separate Platform 3.0 work uses ABI 2 and does not change the ABI of this host.
+
+The [stable sc-offline download](https://github.com/scuba-sc/sc-offline/releases/latest) is **v0.7.7**. **v0.8.0-rc.1** and **v0.8.0-rc.2** are published pre-releases. The latest full Core SDK is **sdk-v2.4.0** and **sdk-v2.4.1-rc.1** is a published pre-release. None of those tags publishes this development line or gives it in-game acceptance.
+
 ## Published SDK 2.4.1 release candidate 1 (history)
 
 The earlier sc-offline 0.8.0-rc.1 and 0.8.0-rc.2 releases used sco-core SDK **2.4.1** release candidate 1, game pack **0.8.1**, plugin ABI **1.1**, game build **4.10.200.58746**. Tag [`sdk-v2.4.1-rc.1`](https://github.com/scuba-sc/sco-core/releases/tag/sdk-v2.4.1-rc.1) was published as a GitHub pre-release from Core source `ef4061b123a1f0b4f449e6c0257078d7348520e3`.

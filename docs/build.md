@@ -6,7 +6,7 @@ This page is for people who build sc-offline from source. To play, use the relea
 
 | Output | Built by | What it is |
 | --- | --- | --- |
-| `dinput8.dll` | CMake, `SCO_HOST_MENU_CLIENT=OFF` | The mod. This is the build that has run in game, and the one the launcher installs by default. |
+| `dinput8.dll` | CMake, `SCO_HOST_MENU_CLIENT=OFF` | The mod with the classic menu. The launcher installs it by default. Earlier builds with this configuration ran in game; that does not qualify a new build. |
 | `dinput8-rust-menu.dll` | CMake, same sources, option `SCO_BUILD_RUST_MENU_HOST=ON`, target `dinput8_rust_menu` (built with the menu client on) | The mod with the Rust menu hook. It has not been run in game. The Rust launcher installs it as `dinput8.dll` only when `menu = rust` is set and this file sits beside the launcher. |
 | `sc-offline.exe` | Cargo, `launcher-rs/` | The Rust launcher players run. |
 | `sc_offline_menu.dll` | Cargo, `launcher-rs/` | The Rust in-game menu. |
@@ -30,6 +30,8 @@ In an existing clone, or after a pull that moves a pin, run `git submodule updat
 The host and the default CI build use full Core source at the exact `external/sco-core` gitlink. The submodule's `branch = main` describes where updates come from; it does not make a normal checkout follow a moving branch. For a local comparison, set `-DSCO_CORE_DIR=<core-checkout>` at configure time, or set the `SCO_CORE_DIR` environment variable before configuring a fresh build. An explicit nonempty cache setting takes precedence over the environment. That changes source selection, not the gitlink. Build any standalone plugin kit from the same selected source.
 
 To advance the recorded Core revision to `origin/main`, run `python tools/update_core.py` from the product root, or `python tools/update_core.py --rev <ref>` to choose a revision explicitly. The script updates the submodule checkout and regenerates the launcher facts (Core SDK/ABI, game builds and capabilities) without staging them. Review and commit the gitlink and generated changes together. An SDK tag, release download or downloaded digest is not needed. See [SDK coordinates](sdk-candidate.md) and [SDK workflows](sdk-workflows.md).
+
+The development line uses Core SDK 2.5.0 and still hosts plugin API 1.x. These are source coordinates, not a release pairing. See [SDK coordinates](sdk-candidate.md) for the current kit label and published history.
 
 ## Build the two game DLLs (Windows, x64, MSVC)
 
@@ -67,7 +69,7 @@ No Visual Studio? CI builds on every push to `main`. Download the `dinput8-relea
 
 The workspace is `launcher-rs/`, 14 crates under `crates/`: `scol-contract`, `scol-config`, `scol-plugins`, `scol-install`, `scol-pcchanges`, `scol-redact`, `scol-mcp`, `scol-catalogue`, `scol-play`, `scol-update`, `scol-ui`, `scol-plugin-manager`, `scol-menu` and `scol-cli`. You need `rustup` (the toolchain is pinned in `launcher-rs/rust-toolchain.toml`: Rust 1.99.0, `x86_64-pc-windows-msvc`) and the MSVC linker from the Visual Studio workload.
 
-Cargo also needs Python 3 to derive the game-build and SDK/ABI facts from the selected Core checkout. If the host was built with a source override, set the `SCO_CORE_DIR` environment variable to the same absolute path for Cargo. A CMake cache setting is not passed to Cargo.
+Cargo needs Python 3 to derive game-build facts, the launcher SDK label from `sdk/VERSION`, and the plugin API from `include/sco_api.h`. If the host was built with a source override, set the `SCO_CORE_DIR` environment variable to the same absolute path for Cargo. A CMake cache setting is not passed to Cargo.
 
 ```powershell
 cd launcher-rs
@@ -223,9 +225,9 @@ This builds the C++ launcher with `-DSCO_UPDATE_TEST` and runs 14 update scenari
 4. `build` (needs `check`) builds Release x64 with CMake and MSVC, then checks the binaries with `dumpbin` and `mt`. `dinput8.dll` exports `DirectInput8Create` forwarded to System32's `dinput8.dll`. Both files are x64 and import no dynamic C runtime. The launcher's manifest asks for `asInvoker`; the launcher asks for administrator rights itself when it needs them. The DLL contains neither bridge. It uploads `dinput8-release` and `test-plugins` (never part of a release).
 5. TitanLink and voxel_bridge are not linked into the host or staged in the release. The retired host options `SCO_BRIDGE_TITANLINK` and `SCO_BRIDGE_VOXEL` still fail configuration.
 6. `npc-sdk-posix` / `npc-sdk`, `inspector-sdk-posix` / `inspector-sdk` and `loadout-sdk-posix` / `loadout-sdk` use the development kit, compile outside the host checkout, check compiler dependencies and run the applicable module workflows and kit checker. See [SDK workflows](sdk-workflows.md).
-7. `rust-launcher` builds and tests every crate of `launcher-rs/` with clippy `-D warnings`, runs the window self test, builds the C++ launcher from the same source, and runs the comparison scripts that need no game. It checks that the Rust exe reports the version in `src/version.h`, checks the release exes for dynamic CRT imports, runs `cargo deny check`, and uploads `rust-launcher-release` (`sc-offline.exe` and `sc_offline_menu.dll`).
+7. `rust-launcher` checks generated launcher facts and formatting, generates the ZIP corpus and C++ MCP vectors, runs Clippy, builds and tests the workspace, and runs the window, stand-in, parity, version and MCP checks. It compares the shared INI and the other contract fixtures byte for byte, checks imports and Rust dependencies, and uploads the launcher, menu and dependency notices.
 8. Windows consumer jobs check and stage the player plugins against the same kit, including Creative from `external/sc-creative` and the command-first Contracts module.
-9. `launcher-mcp` runs `tools/check_launcher_mcp.py`: protocol, schema, log-limit and redaction tests on Windows. The `build` job runs it again with `--exe` against the built launcher in a scratch install and checks that the server wrote nothing.
+9. `launcher-mcp` runs `tools/check_launcher_mcp.py`: protocol, schema, log-limit and redaction tests on Windows. The `rust-launcher` job runs it again with `--exe` against the built launcher in a scratch install and checks that the server wrote nothing.
 10. `development-sdk-proofs` runs the remaining isolated POSIX consumer proofs and checks the optional bridges on Windows and POSIX. These are build and synthetic checks, not native or gameplay acceptance.
 11. `release` runs on product tags after its required jobs pass. It uses the artifacts built in that run and `tools/package_release.py --check-tree`; no published Core SDK tag or release asset is required. `gear_presets`, multiplayer, bridges and test plugins are not staged. See the [release runbook](release-runbook.md).
 

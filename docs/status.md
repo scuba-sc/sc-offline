@@ -4,6 +4,10 @@ This page says what has been run in the real game and what has not. Read it befo
 
 A build, a mock, a signature match or a test without the game does not count as a game result. Only the list under "Seen in game" does.
 
+**Current source:** the unreleased 0.8 launcher line builds from Core SDK 2.5.0, using plugin API 1.1 and game pack 0.8.1. Game build **4.10.200.58746** is the static verification target. The launcher Home SDK label and plugin API come from the selected Core. The revised offline peer handling and this source package are **not run in game**. See [SDK coordinates](sdk-candidate.md).
+
+**Published:** [v0.7.7](https://github.com/scuba-sc/sc-offline/releases/latest) is stable; [v0.8.0-rc.1](https://github.com/scuba-sc/sc-offline/releases/tag/v0.8.0-rc.1) and [v0.8.0-rc.2](https://github.com/scuba-sc/sc-offline/releases/tag/v0.8.0-rc.2) are pre-releases based on an earlier Core SDK. There is no final 0.8.0 release.
+
 ## Release candidate evidence (historical)
 
 **0.8.0-rc.2** was the second development pre-release for testers. Its game DLLs and plugins used the same sources as 0.8.0-rc.1; the launcher window changed ([changelog](../CHANGELOG.md)). See [SDK coordinates](sdk-candidate.md) for the published candidate's SDK identity and the current source build policy.
@@ -12,7 +16,7 @@ A build, a mock, a signature match or a test without the game does not count as 
 
 ## Seen in game
 
-The maintainer ran seven things on game build **4.10.200.58746**, in one or two sessions each. The runs used development packages with the classic launcher (`sc-offline-classic.exe`) and the classic menu. They did not use the 0.8.0 zip. Every binary in the 0.8.0 package (the game DLLs, both launchers and all plugins) was built after those runs, from later sources. The default game DLL is built the same way as the one that ran (classic menu), but it is a new build.
+The maintainer ran seven things on game build **4.10.200.58746**, in one or two sessions each. The runs used earlier development packages with the classic launcher (`sc-offline-classic.exe`) and the classic menu. They did not use either published 0.8 candidate or a package from the current development line. The default game DLL still uses the classic menu, but a new binary does not inherit those results.
 
 1. **Startup.** The game started with the mod loaded, and the classic menu opened.
 2. **Gear.** Equipping items from the Gear page attached them to the character. The game log shows each attachment.
@@ -24,7 +28,7 @@ The maintainer ran seven things on game build **4.10.200.58746**, in one or two 
 
 ## Ships in 0.8.0 but not run in game
 
-Everything below is in the package and has been checked without the game. None of it has been run in the real game.
+This heading describes the 0.8 package contents, not a final release. The checks below were run without the game on the candidate or development builds identified here. None of them establishes game acceptance.
 
 **The new launcher** (`sc-offline.exe`):
 
@@ -43,7 +47,7 @@ If the new launcher does not work on your PC, use `sc-offline-classic.exe`. It i
 
 **Other features.** Crew actions beyond sitting down, NPC commands, removing placed objects, contracts, mining, creative controls, the inspector, ship terminals, hangars and ATC calls, the Squadron 42 page, and gear beyond equipping (weapon attachments and outfits). [Features](features.md) says what each one is for.
 
-**The package.** It was assembled and checked against its file list on a development machine. Your install is its first full test.
+**The package.** An earlier 0.8 package was assembled and checked against its file list on a development machine. That is package evidence, not a game result.
 
 ## Not in 0.8.0
 

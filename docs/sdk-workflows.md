@@ -16,6 +16,8 @@ The host registers no built-in features. The release stages 12 external plugin f
 
 Use the Core source selected by the `external/sco-core` gitlink unless you deliberately choose another checkout. Build the public `legacy` kit from that same source. The host builds from full Core source; standalone plugins only get the extracted kit's `include/`. Neither needs a published SDK tag or asset. See [SDK coordinates](sdk-candidate.md) for the distinction between the source version, kit version, ABI and game pack.
 
+The kit reports the host API separately from its package version. To target an older API 1.x host, set `SCO_PLUGIN_TARGET_API_MINOR` before `SCO_PLUGIN`, or pass `--target-api 1.N` to the kit's `tools/sco-new-plugin.py` with the required minor. Guard any calls introduced after that minor with a table size check. The loader still refuses a plugin that declares a newer minor than the host supports.
+
 ### Isolated consumer proofs
 
 From the sc-offline root with the pinned submodules initialized, use Git Bash (including on Windows) or a POSIX shell. Set `ASSETS` and `PROOF_WORK` to two new absolute directories outside both source trees:

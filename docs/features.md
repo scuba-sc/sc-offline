@@ -179,13 +179,14 @@ The **Creative** tab holds all of these controls; the Player and Vehicles pages 
 
 Multiplayer is not in this package. It is a separate project, [sc-mp](https://github.com/scuba-sc/sc-mp), and it has its own steps. `multiplayer = off` in the shipped `sc-offline.ini`, so the launcher adds no firewall rule for it ([PC changes](launcher.md#pc-changes)). If you add the sc-mp plugin, set `multiplayer = on`.
 
-On the development line, use a private VPN address to play with someone outside
-your LAN. If your VPN needs a firewall exception, enter its range in
-`multiplayer_allow` (for example `100.64.0.0/10` for Tailscale). The Rust
-launcher skips public or invalid entries without clearing valid entries or
-refusing an isolated local launch. It does not check whether peers are online.
-A relay reached over your VPN has its own address policy. See the
-[launcher settings](launcher.md#sc-offlineini) and [sc-mp's separate setup](https://github.com/scuba-sc/sc-mp).
+On the SDK 2.5.0 development line, sc-mp peers outside your LAN use private
+VPN addresses. The Rust launcher keeps valid private/VPN `multiplayer_allow`
+entries and skips public or invalid ones, even in the same list. A list with
+no valid entries leaves the normal LAN policy when multiplayer is on. A peer
+that is offline or unreachable does not block local play. The game itself
+still cannot reach public addresses, and a sandbox that cannot be verified
+still prevents offline patching. See [launcher settings](launcher.md#sc-offlineini)
+and [sc-mp's separate setup](https://github.com/scuba-sc/sc-mp). Not run in game.
 
 ## Bridges (optional)
 

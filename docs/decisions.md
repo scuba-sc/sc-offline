@@ -6,6 +6,12 @@ Maintainer: **scubamount**. This page records product decisions with their dates
 
 One `external/sco-core` gitlink supplies the default host source and the source of the public development SDK used by standalone plugin checks. That replaces the published-archive dependency and release guard recorded below. The maintainers alone decide and verify product and SDK publications. See [Build](build.md), [SDK workflows](sdk-workflows.md) and the [release runbook](release-runbook.md).
 
+On the SDK 2.5.0 development line, SDK and game-pack versions describe the selected source, not a release approval. The existing game host uses plugin API 1.x; a Core update does not require rewriting launcher version strings. See [SDK coordinates](sdk-candidate.md).
+
+## 2026-12-06: remote peers are not a condition for offline startup
+
+The game stays isolated from the public internet. With multiplayer enabled, local traffic and supported private/VPN ranges can be left open, but an invalid, public or unreachable peer does not prevent isolated play. In the Rust launcher and helper, public and invalid entries are skipped individually. A sandbox that cannot be established or verified still prevents offline patching; anti-cheat and target checks still apply. The separate co-presence module is not packaged here. See [launcher settings](launcher.md#sc-offlineini).
+
 ## 2026-11-18: multiplayer is off in the shipped settings
 
 The shipped `sc-offline.ini` sets `multiplayer = off`. With it on, the launcher changes two firewall rules while you play: the game's block rule leaves your local network open, and an inbound UDP allow rule is added for the local subnet. The multiplayer plugin (sc-mp) is not in the 0.8.0 package, so the package should not open an inbound rule for a feature it does not contain. The code default of both launchers is unchanged (`on` when the key is missing), so the parity goldens stay valid. The tradeoff: people who add the co-presence plugin must turn the key on.

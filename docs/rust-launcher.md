@@ -1,6 +1,6 @@
 # Rust launcher: reference for maintainers
 
-`sc-offline.exe` is the launcher of the 0.8.0 package. It is written in Rust and lives in `launcher-rs/`. The C++ launcher ships beside it as `sc-offline-classic.exe`, the fallback. The in-game host (`dinput8.dll`, hooks, Core host kit) stays C++. This page is for someone who will maintain or rebuild the launcher. Players read [launcher.md](launcher.md).
+`sc-offline.exe` is the Rust launcher introduced by the published 0.8.0 candidates and developed in `launcher-rs/`. Those downloads do not pick up changes to this source tree. The C++ launcher ships beside it as `sc-offline-classic.exe`, the fallback. The in-game host (`dinput8.dll`, hooks, Core host kit) stays C++. Players read [launcher.md](launcher.md).
 
 Evidence: every check below is source, build, synthetic or CI evidence, and none of it has been run in game. What the maintainer did run is in [status.md](status.md).
 
@@ -36,7 +36,7 @@ How they stack: `scol-cli` calls everything. `scol-ui` calls `scol-install`, `sc
 
 There is no separate product-config crate. The product values (catalogue URL, hosts, trust keys) are in `scol_contract::product`.
 
-`scol-contract` generates its game-build and SDK/ABI facts at build time from the pinned `external/sco-core` source or the checkout named by `SCO_CORE_DIR` in Cargo's environment. The build needs Python 3; set `PYTHON` to choose the interpreter. `tools/update_core.py` refreshes the tracked snapshots and capability references when changing the gitlink. The launcher reports the source SDK version (`sdk/VERSION`), not the development kit label.
+At build time `scol-contract` reads the game-build facts, source SDK version (`sdk/VERSION`), and plugin API major/minor (`include/sco_api.h`) from the pinned `external/sco-core`, or from `SCO_CORE_DIR` in Cargo's environment. Home displays the source SDK label, not the development kit label or product version. A compatible plugin declares the same API major and a minor no newer than the host's. The build needs Python 3; set `PYTHON` to choose the interpreter. `tools/update_core.py` refreshes the tracked snapshots when changing the gitlink. See [SDK coordinates](sdk-candidate.md).
 
 Workspace facts that matter:
 
@@ -93,6 +93,8 @@ Files:
 Events: `Local\sc-offline-stop-<pid>` (launcher to mod: run the exit work now) and `Local\sc-offline-stopped-<pid>` (mod to launcher: done). `stop` signals the first and waits up to 10 s for the second, then sends WM_CLOSE and waits 60 s, then asks before ending the process (`--end` ends it without asking).
 
 Helper: when PC changes are wanted or left over, `play` starts itself again as `--helper play <Bin64> <pid> <event> <flags> [<allow>]`, elevated. The helper copies the mod in, applies the changes, signals the ready event, waits for the game to close, then undoes everything. The game starts with normal rights. Helper exit codes: 0 ok, 2 mod copy failed, 3 mod removal failed, 4 bad arguments, 5 PC change failed.
+
+The development Rust launcher and helper keep supported private/VPN entries in `multiplayer_allow` and skip public or invalid entries independently. They do not probe peer reachability. Admission still checks the firewall and TCP evidence and the independent anti-cheat and target conditions. See [PC changes](launcher.md#pc-changes).
 
 ### Which game DLL is installed
 
@@ -178,13 +180,13 @@ Parity and proof scripts. All use scratch folders under `SCOL_SCRATCH` (else the
 
 The golden files under `tests/golden/` are written from the real C++ code by `tools/launcher-contract`; `python tools/check_launcher_contract.py` checks them.
 
-CI job `rust-launcher` (`.github/workflows/build.yml`) runs the cargo checks, the status, dry-run and install parity, the stand-in run, the window self test, the MCP session, the version check and the CRT import check, and uploads the launcher and menu for the release job. The update contract against a C++ build, the creative proof, the Python zip corpus run and the menu host run by hand. [build.md](build.md) lists the CI jobs.
+CI job `rust-launcher` (`.github/workflows/build.yml`) checks the generated launcher facts, ZIP corpus determinism, C++ MCP replay vectors, parity, the stand-in and window self-tests, launcher version and MCP, the byte-for-byte C++ contract, imports and dependency notices. It builds and tests the workspace before uploading the release artifacts. The C++ update contract, Creative plugin proof and menu-host proof also have manual runs. [Build](build.md#ci) lists the CI jobs.
 
 `tools/package_release.py` builds the package folder and zip: `sc-offline.exe`, `sc-offline-classic.exe`, `sc_offline_menu.dll`, `dinput8.dll` (and `dinput8-rust-menu.dll`), `sc-offline.ini`, `sc-offline.sh`, documents, `data/`, plugins and `manifest.json`.
 
 ## What is built
 
-Everything in the crate table is built. The release build gives `sc-offline.exe` (about 7.4 MB), `sc_offline_menu.dll`, `scol-pm.exe`, `scol.exe` and `scol-ui.exe`. Specifics:
+Everything in the crate table is built. The release build produces `sc-offline.exe`, `sc_offline_menu.dll`, `scol-pm.exe`, `scol.exe` and `scol-ui.exe`. Specifics:
 
 - `status`, `help`, `mcp`: text and exit codes match the C++ launcher in the parity scenarios. The MCP session passes `tools/check_launcher_mcp.py`.
 - `play`, `install`, `uninstall`: the whole C++ flow. Dry-run output and install trees match. A real helper process and named events work against a stand-in game.

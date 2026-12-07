@@ -1,6 +1,6 @@
 # launcher-rs
 
-Rust workspace of the sc-offline launcher and the in-game Rust menu. It builds `sc-offline.exe`, the launcher of the 0.8.0 package, and `sc_offline_menu.dll`. The C++ launcher in `launcher/` ships beside it as `sc-offline-classic.exe`. The crates, the commands and how they work are in [docs/rust-launcher.md](../docs/rust-launcher.md). The menu is in [docs/rust-menu.md](../docs/rust-menu.md).
+Rust workspace for `sc-offline.exe` and the opt-in in-game menu `sc_offline_menu.dll`. The published 0.8.0 candidates introduced these binaries; this checkout builds the development line. The C++ launcher in `launcher/` ships beside the Rust launcher as `sc-offline-classic.exe`. See the [launcher reference](../docs/rust-launcher.md) and [menu reference](../docs/rust-menu.md).
 
 None of this has been run in game; see [docs/status.md](../docs/status.md).
 
@@ -8,7 +8,7 @@ None of this has been run in game; see [docs/status.md](../docs/status.md).
 
 Needs rustup and cargo on `PATH`. The toolchain is pinned in `rust-toolchain.toml` (1.99.0, target `x86_64-pc-windows-msvc`). On Windows the MSVC linker must be reachable (Visual Studio 2022 or newer Build Tools). `cargo deny` is a separate tool: `cargo install cargo-deny --locked`.
 
-The build also needs Python 3 and the initialized `external/sco-core` submodule. For a local Core override, set `SCO_CORE_DIR` in the environment to an absolute checkout path before running Cargo. Cargo derives the launcher game-build and SDK/ABI facts from the selected source, not from a published kit. Set `PYTHON` to select a particular Python interpreter.
+The build needs Python 3 and the initialized `external/sco-core` submodule. Cargo reads the SDK version from Core's `sdk/VERSION` and the plugin API from `include/sco_api.h`; neither comes from a release download. Set `SCO_CORE_DIR` in the environment to an absolute checkout path to change Core for a local build, and `PYTHON` to select the interpreter. See [SDK coordinates](../docs/sdk-candidate.md).
 
 ```
 cd launcher-rs

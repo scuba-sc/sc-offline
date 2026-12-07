@@ -10,7 +10,7 @@
 [**Download**](https://github.com/scuba-sc/sc-offline/releases/latest) · [**Discord**](https://discord.gg/NJKeVfYCCC) · [**Features and status**](docs/features.md) · [**Changelog**](CHANGELOG.md) · [**Issues**](https://github.com/scuba-sc/sc-offline/issues)
 
 > [!IMPORTANT]
-> **0.8.0-rc.2 is the second published release candidate for testers, not the final 0.8.0.** It fixes the launcher window problems reported against the first candidate. It was not run in game as a package ([Status](docs/status.md)). The default `stable` channel does not offer it. Get it from its [pre-release page](https://github.com/scuba-sc/sc-offline/releases/tag/v0.8.0-rc.2). When filing an [issue](https://github.com/scuba-sc/sc-offline/issues/new/choose), attach the status and redacted logs from `sc-offline.exe report` (or **Settings > Create report**). See [Release candidates](docs/launcher.md#release-candidates) for rollback. The source build instructions below are independent of that published candidate.
+> **Released:** [v0.7.7](https://github.com/scuba-sc/sc-offline/releases/tag/v0.7.7) is the latest stable release. [v0.8.0-rc.1](https://github.com/scuba-sc/sc-offline/releases/tag/v0.8.0-rc.1) and [v0.8.0-rc.2](https://github.com/scuba-sc/sc-offline/releases/tag/v0.8.0-rc.2) are tester pre-releases, not offered on the `stable` channel. **In development:** this tree describes the 0.8 launcher line built from Core SDK 2.5.0 source. It is not a new download, a final 0.8.0 release, or an in-game test result. See [Status](docs/status.md) and [SDK coordinates](docs/sdk-candidate.md).
 
 sc-offline lets you play Star Citizen offline with a mod. The launcher starts the game with the mod loaded and takes the mod out again when the game closes. In game, press **M** for a menu with ships, characters, gear, saved positions and other single-player tools.
 
@@ -19,12 +19,12 @@ sc-offline lets you play Star Citizen offline with a mod. The launcher starts th
 
 ## What you need
 
-- Your own installed copy of Star Citizen. Version 0.8.0 is built for game build 4.10.200.58746.
+- Your own installed copy of Star Citizen. Check the [release notes](https://github.com/scuba-sc/sc-offline/releases) for the build your download was checked against. The development line targets game build **4.10.200.58746**; the check is static, not a gameplay result.
 - 64-bit Windows. Linux through Wine is [experimental](docs/linux.md).
 
 ## Install and start
 
-1. Download **`sc-offline-<version>.zip`** from [Releases](https://github.com/scuba-sc/sc-offline/releases/latest), not GitHub's source-code zip.
+1. Download the product ZIP, not GitHub's source-code ZIP. For stable, use the [v0.7.7 release page](https://github.com/scuba-sc/sc-offline/releases/latest) and its instructions. For the 0.8 launcher, use the [v0.8.0-rc.2 pre-release](https://github.com/scuba-sc/sc-offline/releases/tag/v0.8.0-rc.2); the following steps describe that package.
 2. Extract it into its own folder and keep the files together.
 3. Close the game, open **`sc-offline.exe`** and click **Play**. Windows asks for administrator rights once, for the [PC changes](docs/launcher.md#pc-changes) that cut the game's network while you play.
 4. Wait for the game window. The launcher holds the game while the mod starts, so this takes about 15 seconds, and 3 minutes at the most.
@@ -32,7 +32,7 @@ sc-offline lets you play Star Citizen offline with a mod. The launcher starts th
 
 If `sc-offline.exe` does not start or fails on your PC, run **`sc-offline-classic.exe`** from the same folder. It is the older launcher and takes the same commands ([details](docs/launcher.md#the-classic-launcher)).
 
-Coming from 0.7.x? Extract 0.8.0 into the old folder or run `sc-offline.exe update`. Your `sc-offline.ini` and data files are kept ([how](docs/launcher.md#updating-from-07x)).
+Testing an upgrade from 0.7.x? Follow [Release candidates](docs/launcher.md#release-candidates) to opt in or install the candidate separately, and to go back to stable. `sc-offline.exe report` (or **Settings > Create report**) prepares status and redacted logs to attach to an [issue](https://github.com/scuba-sc/sc-offline/issues/new/choose).
 
 ## Go back online
 
@@ -94,7 +94,7 @@ Start through `sc-offline.exe`. If you use an NVIDIA GPU, turn **NVIDIA Smooth M
 sc-offline is the reference consumer of the sco-core SDK. Reusable infrastructure lives in sco-core and product behavior here. When a plugin needs something the SDK lacks, add the contract and provider in sco-core and consume it here.
 
 - Start with the [SDK guide](https://github.com/scuba-sc/sco-core/blob/main/sdk/README.md), the [SDK reference](https://scuba-sc.github.io/sco-core/) and the [SDK to plugin tutorial](https://github.com/scuba-sc/sco-core/blob/main/docs/sdk-mcp-tutorial.md).
-- [Build](docs/build.md) uses full Core source pinned in `external/sco-core` by default. [SDK workflows](docs/sdk-workflows.md) shows how to build the public development kit from that source and use it for standalone plugins and isolated proofs.
+- [Build](docs/build.md) uses full Core source at the `external/sco-core` gitlink. `python tools/update_core.py` moves that pin and regenerates the launcher facts; `SCO_CORE_DIR` selects another local Core for a build without moving the pin. [SDK workflows](docs/sdk-workflows.md) shows how to build a public development kit from the same source for standalone plugins.
 - A plugin is a folder, `data/plugins/<id>/`, with a `plugin.ini`. The host, source SDK, development kit, plugin ABI and each plugin have separate version identities.
 - The Creative plugin lives in its own repository, [`sc-creative`](https://github.com/scuba-sc/sc-creative), carried as the `external/sc-creative` submodule.
 
