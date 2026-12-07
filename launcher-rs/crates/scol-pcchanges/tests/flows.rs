@@ -142,6 +142,31 @@ fn a_public_allow_entry_never_opens_the_game_firewall() {
 }
 
 #[test]
+fn a_malformed_allow_entry_preserves_the_valid_lan_firewall_exception() {
+    let list = "192.168.1.0/24, 10.1.2.3";
+    let ini = format!("multiplayer_allow = {list}\n");
+    let parsed = scol_config::Config::parse(ini.as_bytes());
+    assert_eq!(parsed.config.multiplayer_allow, "192.168.1.0/24");
+
+    // The launcher sends the sanitized list; the elevated helper also checks raw input.
+    for handoff in [parsed.config.multiplayer_allow.as_str(), list] {
+        let mut sys = machine();
+        let mut w = all_wanted();
+        w.allow = handoff.to_string();
+        assert_eq!(apply(&mut sys, &w, false).0, 0);
+        let commands = sys.commands();
+        assert_eq!(commands[0], block(R_GAME, "out", GAME, REMOTE_DEFAULT));
+        assert_eq!(commands[1], block(R_GAME, "in", GAME, REMOTE_DEFAULT));
+        assert_eq!(
+            commands[6],
+            netsh(&format!(
+                "advfirewall firewall add rule name=\"{R_MP}\" dir=in action=allow enable=yes profile=any protocol=UDP program=\"{GAME}\" remoteip=LocalSubnet,192.168.1.0/24"
+            ))
+        );
+    }
+}
+
+#[test]
 fn allow_list_parsing_and_ranges() {
     assert_eq!(parse_allow_list("", |_, _| unreachable!()).1, "");
     let (ranges, text) = parse_allow_list(" 192.168.1.0/24 , 10.1.0.0/16", |_, _| unreachable!());
