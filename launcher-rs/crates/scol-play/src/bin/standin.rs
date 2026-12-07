@@ -3,6 +3,8 @@
 //!
 //! Default: it sleeps for `SCOL_STANDIN_MS` milliseconds (default 300) and exits with `SCOL_STANDIN_EXIT`
 //! (default 0), opening no window.
+//! `SCOL_STANDIN_WRITE_GAME_LOG=1` writes a synthetic `Game.log` one level above the working
+//! directory (Bin64) just before exit in this mode.
 //!
 //! With `SCOL_STANDIN_STOPPABLE=1` it behaves like the game with the mod loaded, as far as the launcher's Stop
 //! command can tell: it creates the two named events of the stop channel for its own process id
@@ -140,5 +142,9 @@ fn main() {
         stoppable::run(ms, code);
     }
     std::thread::sleep(std::time::Duration::from_millis(ms));
+    if std::env::var("SCOL_STANDIN_WRITE_GAME_LOG").is_ok_and(|v| v == "1") {
+        std::fs::write("../Game.log", "Synthetic session log.\n")
+            .expect("write the synthetic session log");
+    }
     std::process::exit(code);
 }

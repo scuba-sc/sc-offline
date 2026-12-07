@@ -10,7 +10,8 @@ ProgramData, ProgramFiles(x86), APPDATA and SystemRoot point into the scratch fo
 
 Checks: exit 0; while the stand-in runs, the mod DLL and the marker are in Bin64; after it exits both are
 gone, the helper's lines are in data\\launcher.log and the log of the previous run is kept as .1.
-The second run answers the post-session log prompt through redirected stdin, as the window does.
+The second run has the stand-in create a session log before exiting, then answers the cleanup prompt
+through redirected stdin, as the window does.
 Not run in game. Usage: python real_standin.py [--rust <sc-offline.exe>] [--standin <exe>]
 """
 import argparse
@@ -66,6 +67,7 @@ def main():
     session_log = bin64.parent / "Game.log"
     for run in (1, 2):
         answer = b"never\n" if run == 2 else None
+        env["SCOL_STANDIN_WRITE_GAME_LOG"] = "1" if answer else "0"
         p = subprocess.Popen([str(here / "sc-offline.exe"), "play"], cwd=str(root), env=env,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                              stdin=subprocess.PIPE if answer else subprocess.DEVNULL)
@@ -74,15 +76,13 @@ def main():
         while p.poll() is None and time.monotonic() < deadline:
             if (bin64 / "dinput8.dll").exists() and (bin64 / "sc-offline.installed").exists():
                 seen_in = True
-                if answer:
-                    session_log.write_text("Synthetic session log.\n", encoding="utf-8")
                 break
             time.sleep(0.05)
         try:
             output = p.communicate(input=answer, timeout=12 if answer else 60)[0]
         except subprocess.TimeoutExpired:
             p.kill()
-            output = p.communicate()[0]
+            output = p.communicate(timeout=5)[0]
             failures.append(f"run {run}: launcher did not exit after input was supplied")
         out = output.decode("utf-8", "replace").replace("\r\n", "\n")
         print(f"--- run {run}: exit {p.returncode}")
