@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Offline startup.** If the game build doesn't provide a working local handshake, sc-offline leaves the offline boot path unchanged and reports the refusal in `mod.log` instead of trying to load the Persistent Universe with only part of offline mode working ([#199](https://github.com/scuba-sc/sc-offline/issues/199)). This does not add support for 5.0 PTU.
+
 ## 0.8.0-rc.2 (release candidate, 2026-11-22)
 
 The second development pre-release of 0.8.0 for testers, published as a GitHub pre-release and not offered by the stable update channel. It fixes what the first tester report on 0.8.0-rc.1 found in the launcher window and adds two things to the launcher. The game DLLs and the plugins are built from the same sources as 0.8.0-rc.1, and the SDK pin is unchanged (`sdk-v2.4.1-rc.1`, game pack 0.8.1, game build 4.10.200.58746). Everything in the 0.8.0-rc.1 list below still applies. Not run in game.

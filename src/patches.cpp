@@ -4,6 +4,10 @@
 #include "sco/signatures.h"
 #include "sco/game/features.h"
 #include "sco/game/offline.h"
+#include "sco/hook.h"
+
+#include <array>
+#include <optional>
 
 // Every address below is a sco-core signature row (sco/game/offline.h, plus features'
 // offline.or_loop_bound); StartOffline resolves them before these patches change any byte. A patch
@@ -48,35 +52,52 @@ static uint8_t* SigN(const char* base, int k) {
 
 static const uint8_t kIsOnlineCleared[] = { 0xC6, 0x80, 0x0E, 0x06, 0x00, 0x00, 0x00 };   // over offline.is_online_store (7 bytes)
 
-static PatchStatus PatchIsOnlineStore() {
-    PatchStatus st;
-    st.expected = 1;
-    if (!OfflineCapReady("offline.force_offline")) { st.result = PatchResult::NotFound; return st; }
-    uint8_t* hit = sco::Sig("offline.is_online_store");
-    st.sites = 1;
-    if (!WriteCode(hit, kIsOnlineCleared, sizeof(kIsOnlineCleared), st.err)) { st.result = PatchResult::ProtectFailed; return st; }
-    st.result = PatchResult::Applied;
-    st.at = hit;
-    return st;
-}
-
 static const uint8_t kNop6[] = { 0x66, 0x0F, 0x1F, 0x44, 0x00, 0x00 };
 const uint8_t* g_isOnlineFlag;
 
-static PatchStatus PatchHandshakeGate() {
-    PatchStatus st;
-    st.expected = off::kHandshakeSites;
-    if (!OfflineCapReady("offline.handshake")) { st.result = PatchResult::NotFound; return st; }
+static bool ApplyRequiredOfflineBoot(PatchStatus& offline, PatchStatus& handshake) {
+    offline.expected = 1;
+    handshake.expected = off::kHandshakeSites;
+    if (!OfflineCapReady("offline.force_offline")) offline.result = PatchResult::NotFound;
+    if (!OfflineCapReady("offline.handshake")) handshake.result = PatchResult::NotFound;
+    if (offline.result == PatchResult::NotFound || handshake.result == PatchResult::NotFound) return false;
 
-    uint8_t* sites[off::kHandshakeSites] = {};
-    for (int k = 1; k <= off::kHandshakeSites; ++k) sites[k - 1] = SigN("offline.handshake_gate", k) + off::kHandshakeJe;
-    st.sites = off::kHandshakeSites;
-    for (uint8_t* s : sites)
-        if (!WriteCode(s, kNop6, sizeof(kNop6), st.err)) { st.result = PatchResult::ProtectFailed; return st; }
-    g_isOnlineFlag = sco::Sig("offline.is_online_flag");
-    st.result = PatchResult::Applied;
-    st.at = sites[0];
-    return st;
+    struct Write {
+        uint8_t* target;
+        const uint8_t* bytes;
+        size_t size;
+    };
+    const uint8_t* flag = sco::Sig("offline.is_online_flag");
+    constexpr size_t writeCount = 1 + off::kHandshakeSites;
+    std::array<Write, writeCount> writes;
+    writes[0] = { sco::Sig("offline.is_online_store"), kIsOnlineCleared, sizeof(kIsOnlineCleared) };
+    for (int k = 1; k <= off::kHandshakeSites; ++k)
+        writes[k] = { SigN("offline.handshake_gate", k) + off::kHandshakeJe, kNop6, sizeof(kNop6) };
+    {
+        // The game entry gate is held. Acquire every writable scope first; on failure,
+        // release them in reverse order without changing any bytes.
+        std::array<std::optional<sco::hook::MemoryProtectScope>, writeCount> scopes;
+        for (size_t i = 0; i < writes.size(); ++i) {
+            const Write& w = writes[i];
+            auto& scope = scopes[i].emplace(w.target, w.size);
+            if (!scope.Succeeded()) {
+                PatchStatus& failed = i == 0 ? offline : handshake;
+                failed.err = sco::hook::LastOsError();
+                failed.result = PatchResult::ProtectFailed;
+                return false;
+            }
+        }
+        for (const Write& w : writes) std::memcpy(w.target, w.bytes, w.size);
+    }
+    for (const Write& w : writes) FlushInstructionCache(GetCurrentProcess(), w.target, w.size);
+    offline.sites = offline.expected;
+    offline.at = writes[0].target;
+    offline.result = PatchResult::Applied;
+    handshake.sites = handshake.expected;
+    handshake.at = writes[1].target;
+    handshake.result = PatchResult::Applied;
+    g_isOnlineFlag = flag;
+    return true;
 }
 
 static const uint8_t kNop5[] = { 0x0F, 0x1F, 0x44, 0x00, 0x00 };
@@ -326,11 +347,8 @@ bool ApplyOfflinePatches() {
     if (!text.base || !rdata.base) { g_isOnlinePatch.result = PatchResult::NotFound; return false; }
     g_text = text;
     g_rdata = rdata;
-    g_isOnlinePatch = PatchIsOnlineStore();
-    if (g_isOnlinePatch.result == PatchResult::Applied)
-        g_handshakePatch = PatchHandshakeGate();
+    if (!ApplyRequiredOfflineBoot(g_isOnlinePatch, g_handshakePatch)) return false;
     g_megamapCasePatch = PatchMegamapCase();
-    if (g_isOnlinePatch.result != PatchResult::Applied) return false;
     if (BootIntoPURequested())
         g_bootIntoPUPatch = PatchBootIntoPU();
     g_offlineDbPatch = PatchOfflineDbPath();
@@ -349,7 +367,7 @@ void LogOfflinePatches() {
     LogOfflinePatch("offline-force (IsOnline = 0)", g_isOnlinePatch, "offline.force_offline");
     LogOfflinePatch("local handshake (accept frontend connection)", g_handshakePatch, "offline.handshake");
     LogOfflinePatch("megamap keeps record-name case", g_megamapCasePatch, "offline.megamap_case");
-    if (g_bootIntoPUPatch.result == PatchResult::NotRun)
+    if (!BootIntoPURequested())
         Log("[-] boot into PU: off (set SC_OFFLINE_BOOT_MAP=PU to enable)");
     else if (BootIntoAllSystems())
         LogOfflinePatch("boot into PU, every system (frontend request -> PU_All/SC_Default)", g_bootIntoPUPatch, BootCap());
