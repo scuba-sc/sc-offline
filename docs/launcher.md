@@ -1,6 +1,6 @@
 # The launcher: `sc-offline.exe`
 
-The launcher starts the game with the mod and takes the mod out again when the game closes. From 0.8.0, `sc-offline.exe` is a new launcher. The older one ships beside it as `sc-offline-classic.exe`, the [fallback](#the-classic-launcher). Both read the same `sc-offline.ini`, the same `data` folder and the same `%ProgramData%\sc-offline\pc-changes.txt` record.
+The launcher starts the game with the mod and takes the mod out again when the game closes. The 0.8 line introduces the Rust `sc-offline.exe`, with the older `sc-offline-classic.exe` beside it as a [fallback](#the-classic-launcher). Both read the same `sc-offline.ini`, the same `data` folder and the same `%ProgramData%\sc-offline\pc-changes.txt` record. Stable is still v0.7.7; see [Release candidates](#release-candidates) for the published 0.8 builds and [SDK coordinates](sdk-candidate.md) for the development line.
 
 The new launcher's `play` command and the steps it takes with administrator rights have not been run in the real game. [Status](status.md#ships-in-080-but-not-run-in-game) says what was run. The maintainer's game sessions used the classic launcher.
 
@@ -50,6 +50,8 @@ A double-click opens the window. It speaks English and Russian (**Language** on 
 - **Build check.** Under **Game**, the window says how your game build stands to the build this release was checked on: the same build, an earlier one from Core's list, or one nobody checked (a newer patch, a hotfix, a test channel). Nothing is refused on the answer. On a build nobody checked the mod usually still starts, and each feature whose code moved turns itself off; `data\mod.log` has a `[core] signatures:` line with the count and a `[core] MISSING` line for each one. "Checked" means a static check of the game's executable, not an in-game run ([Status](status.md)). The terminal's `status` does not print this line yet.
 - **Status panel.** The same checks as `status`: game folder and build, whether the mod is installed, PC changes left over, whether the network is blocked while you play, Easy Anti-Cheat, how many plugins are on, and the SDK version. It refreshes by itself. The line above the rows says **Safe to go online**, **Not safe to go online** (with what is left), or **Game folder not known yet**.
 
+  With the SDK 2.5.0 source-build workflow, Home displays the source SDK (`sdk/VERSION`) from the Core used for the launcher build. Plugin compatibility uses that Core's plugin API major and minor, not the SDK label or the sc-offline version. See [SDK coordinates](sdk-candidate.md).
+
 **Output** shows what the running command prints, with a **Copy** button. **Plugins** is described [below](#the-plugins-page). **Capabilities** lists the [capability switches](#capability-switches-in-sc-offlineini) as toggles; a change applies at the next Play.
 
 **Settings** has **Repair: undo PC changes**, **Game logs after a session**, **Language**, **In-game menu** (**Classic**, or **New**, which has not been run in game), **Plugins** on or off, **Check for updates**, **Create report** (with **Open the reports folder**), **Edit sc-offline.ini** and **Open folder**. They are read-only while the game or a command runs, except **Create report**, which only reads and also works while the game runs. Browse (the folder picker, also shown when no game is found) and the restart after an update have not been run in game.
@@ -86,11 +88,11 @@ Closing the game window yourself skips the mod's exit work, so the wallet is not
 
 ### Updating from 0.7.x
 
-To go from 0.7.x to 0.8.0 once, do one of two things: extract the 0.8.0 zip into the old folder, or run `update` in the 0.7.x launcher you have now. From then on, update only with `sc-offline.exe update`. Your `sc-offline.ini` and your files in `data\` (wallet, saved places, logs, saves) are kept. The update replaces `sc-offline.exe` with the new launcher, checks that it starts, and runs it. If that check fails, the old files are put back. Settings that are new in this release are added to your ini, commented out, so their defaults apply. Afterwards `sc-offline-classic.exe`, `sc_offline_menu.dll`, `dinput8-rust-menu.dll` and the new plugin folders are in place. No real update from 0.7.x has been run yet ([Status](status.md#ships-in-080-but-not-run-in-game)).
+When a full 0.8 release is available, either extract its ZIP into the old folder or run `update` in the 0.7.x launcher. Today, trying a 0.8 candidate requires opting in as described below. From then on, update only with `sc-offline.exe update`. Your `sc-offline.ini` and your files in `data\` (wallet, saved places, logs, saves) are kept. The updater checks that the new launcher starts and restores the old files if it does not. No real update from 0.7.x has been run yet ([Status](status.md#ships-in-080-but-not-run-in-game)).
 
 ### Release candidates
 
-A release candidate has a tag such as `v0.8.0-rc.1` and is published as a GitHub **pre-release**, never as the latest release. Both launchers order versions the same way: `0.7.8` < `0.8.0-rc.1` < `0.8.0-rc.2` < `0.8.0`. A candidate is below its own final release and above the release before it.
+A release candidate has a tag such as `v0.8.0-rc.1` and is published as a GitHub **pre-release**, never as the latest release. Both launchers order versions the same way: `0.7.7` < `0.8.0-rc.1` < `0.8.0-rc.2` < `0.8.0`. The current stable download is 0.7.7, and no final 0.8.0 is published.
 
 - **Offered or not.** On the default `stable` channel a launcher is offered full releases only, so a 0.7.x launcher is not offered a candidate, and a launcher at `0.8.0-rc.1` is not offered `0.8.0-rc.2`. It is offered `0.8.0` once the maintainer has published 0.8.0 as a full release.
 - **Getting a candidate.** Download `sc-offline-v0.8.0-rc.2.zip` from the [pre-release page](https://github.com/scuba-sc/sc-offline/releases/tag/v0.8.0-rc.2) and extract it into its own folder. To update an install you have, use the pre-release channel. From 0.8.0-rc.1 on, run `sc-offline.exe update --prerelease`, or set `update_channel = prerelease` in `sc-offline.ini`. The 0.7.7 launcher has no `--prerelease` option: set `update_channel = prerelease` in its `sc-offline.ini`, then run `sc-offline.exe update`. Both read the same release list and check the zip against GitHub's digest and `manifest.json`, as for any update. The 0.7.7 path was checked by reading its source and by tests of the shared version rules, not by an update from a real 0.7.7 install.
@@ -141,7 +143,7 @@ While you play, the helper makes three changes outside the game folder and undoe
 - If a step fails, the helper undoes what it already did and the game does not start.
 - After a crash the record stays. `status` lists it, `uninstall` undoes it (**Repair** in the window), and `play` offers to.
 - The firewall rules cut the game's network for the session. They hide nothing already on disk, such as logs or the renamed EAC file.
-- On the development line, a live connection to a configured private VPN range is not treated as public traffic. Unreadable firewall or TCP evidence still prevents offline patching, as do live outside-scope connections and failed anti-cheat or target-process checks. Multiplayer peers do not need to be reachable.
+- On the development line, a live connection to an accepted private/VPN range is not treated as public traffic. A live outside-scope connection still prevents patching, even when only part of the TCP table could be read. Unreadable firewall or TCP evidence still prevents patching, as do failed anti-cheat or target-process checks. No peer needs to be reachable.
 
 ### Administrator rights
 
@@ -201,6 +203,7 @@ Under Wine none of the PC changes run; `sc-offline.sh` handles the hosts file th
 
 - **The game crashes during startup on an NVIDIA GPU.** Turn off **Smooth Motion** for Star Citizen in the NVIDIA App, then start the game again.
 - **The new launcher does not start or a step fails.** Use `sc-offline-classic.exe` ([how](#the-classic-launcher)).
+- **The launcher window stays white or black.** The window draws with Direct3D 12 or Vulkan (wgpu) and falls back to OpenGL. To try one renderer, start it from PowerShell in the sc-offline folder: `$env:SC_OFFLINE_RENDERER = 'glow'; .\sc-offline.exe --window` (or `'wgpu'`). Every command also works without the window, for example `.\sc-offline.exe play`.
 - **A PC change is left over after a crash.** Run **Repair** in the window, or `sc-offline.exe uninstall` ([PC changes](#pc-changes)).
 
 ## `sc-offline.ini`
@@ -220,7 +223,7 @@ Each line is `key = value`. A line that starts with `#` is a comment. The launch
 | `asop` | `on` | `off` leaves the ship terminals, personal hangars, the hangar lift and ATC hails as the game has them offline ([Features](features.md#ship-terminals-hangars-and-atc)). |
 | `asop_fleet_list` | `ships` | The ship list the terminals show: `ships` (every ship in `data\ships.txt`) or `game` (the game's own; offline it is empty). |
 | `multiplayer` | `off` (shipped ini; `on` if the key is missing) | Only for the separate co-presence plugin, [sc-mp](features.md#multiplayer), which is not in this package. `on` changes two firewall rules (see `block_network` under [PC changes](#pc-changes)): the game's block rule leaves your local network open, and an inbound UDP allow rule is added for it. `off` adds neither, and the block rule covers every address. An `sc-offline.ini` you already have keeps its own value. |
-| `multiplayer_allow` | empty | Firewall exceptions besides your LAN, for a VPN: up to 8 IPv4 ranges separated by commas (Tailscale: `100.64.0.0/10`). Each whole range must lie within `10/8`, `127/8`, `169.254/16`, `172.16/12`, `192.168/16` or `100.64/10`; use only the range your VPN needs. The development Rust launcher skips public or invalid entries individually and keeps valid ones. Skipped peers do not stop an isolated offline launch. |
+| `multiplayer_allow` | empty | Optional firewall exceptions for private/VPN peers when `multiplayer = on`: up to 8 IPv4 ranges separated by commas. Each whole range must lie within `10/8`, `127/8`, `169.254/16`, `172.16/12`, `192.168/16` or `100.64/10`; use only the range your VPN needs. The development Rust launcher skips public or invalid entries individually and keeps valid ones. If none remain, the ordinary LAN policy stays in place. Skipped or unreachable peers do not stop an isolated offline launch. |
 | `block_network` | `on` | Block `StarCitizen.exe`, the RSI Launcher and `CrashHandler.exe` in Windows Firewall while you play ([PC changes](#pc-changes)). |
 | `eac_hosts`, `eac_rename` | `on` | Add the EAC hosts line, and rename `EasyAntiCheat_EOS.exe`, while you play. |
 | `clean_logs` | `ask` | After the game closes: `ask` lists this session's logs and asks before deleting; `always` deletes without asking; `never` keeps them. |

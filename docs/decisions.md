@@ -2,6 +2,16 @@
 
 Maintainer: **scubamount**. This page records product decisions with their dates. A decision here is policy, not a claim that the work is finished or that anything was run in game; [Status](status.md) records that. Nothing here tags, publishes or certifies a release.
 
+## Core build policy on the SDK 2.5.0 development line
+
+On this line one `external/sco-core` gitlink supplies the default host source and the public development SDK used by standalone plugin checks. That replaces the earlier published-archive dependency and release guard. The maintainers alone decide and verify product and SDK publications. See [which SDK your checkout uses](sdk-candidate.md) before following the [build](build.md), [plugin](sdk-workflows.md) or [release](release-runbook.md) workflows.
+
+On the SDK 2.5.0 development line, SDK and game-pack versions describe the selected source, not a release approval. The existing game host uses plugin API 1.x; a Core update does not require rewriting launcher version strings. See [SDK coordinates](sdk-candidate.md).
+
+## 2026-12-06: remote peers are not a condition for offline startup
+
+The game stays isolated from the public internet. With multiplayer enabled, local traffic and supported private/VPN ranges can be left open, but an invalid, public or unreachable peer does not prevent isolated play. In the Rust launcher and helper, public and invalid entries are skipped individually. A sandbox that cannot be established or verified still prevents offline patching; anti-cheat and target checks still apply. The separate co-presence module is not packaged here. See [launcher settings](launcher.md#sc-offlineini).
+
 ## 2026-11-18: multiplayer is off in the shipped settings
 
 The shipped `sc-offline.ini` sets `multiplayer = off`. With it on, the launcher changes two firewall rules while you play: the game's block rule leaves your local network open, and an inbound UDP allow rule is added for the local subnet. The multiplayer plugin (sc-mp) is not in the 0.8.0 package, so the package should not open an inbound rule for a feature it does not contain. The code default of both launchers is unchanged (`on` when the key is missing), so the parity goldens stay valid. The tradeoff: people who add the co-presence plugin must turn the key on.
@@ -41,7 +51,7 @@ Decisions made while preparing the release:
 
 - **Travel places list.** The package ships `data/plugins/locations_catalog`, a copy of `data/locations.txt`, as an ordinary data pack. The quantum plugin requires one enabled `lists/locations.txt`, and `tools/check_package_tree.py` fails a package without it. The list serves same-chain destinations only; decision 4 stands.
 - **Release script.** The release job runs `tools/package_release.py`, which also builds a package by hand ([Build](build.md#build-a-release-package-without-ci)). The release manifest stays format 1.
-- **Release job guard.** The first step of the `release` job still refuses to package an unpublished development Core. It goes when the maintainer publishes SDK 2.4.1 and the pin matches it.
+- **Release job guard (historical).** At the time, the `release` job refused to package an unpublished development Core and required the pin to match a published SDK.
 - **Updating from 0.7.x.** The ini and data files are kept, and the updater swaps the exe ([launcher.md](launcher.md#updating-from-07x)).
 
 ## 2026-11-17: Rust launcher and in-game menu
@@ -55,16 +65,16 @@ The decisions for the Rust launcher plan are recorded in full in [Rust launcher 
 
 ## 2026-11-13: run on the process-retained composition
 
-sc-offline runs on the Core's opt-in process-retained host composition, with the bar "loads and works in game like the last shipped version". The product relies on retain-until-exit (no unload; stop is closure) instead of a proof that readers and workers drain. Install quiescence is attested only while the entry gate is held, plus the game thread's own service start. That is a known deviation to revisit after in-game evidence. A Core without the composition keeps the native-startup refusal. See [host composition](host-composition.md) and [the evidence record](handoff/2026-11-18-release-0.8.0-evidence.md#process-retained-startup).
+sc-offline runs on the Core's opt-in process-retained host composition, with the bar "loads and works in game like the last shipped version". The product relies on retain-until-exit (no unload; stop is closure) instead of a proof that readers and workers drain. Install quiescence is attested only while the entry gate is held, plus the game thread's own service start. That is a known deviation to revisit after in-game evidence. A Core without the composition keeps the native-startup refusal. See [host composition](host-composition.md). The dated evidence record is kept outside this repository.
 
 ## 2026-10-12: SDK migration decisions
 
-These set the product policy for the move to external plugins on the sco-core SDK. Current exact source and archive identities are in [SDK coordinates](sdk-candidate.md).
+These record the migration decisions. [SDK coordinates](sdk-candidate.md) distinguishes current source selection from historical archive identities.
 
 | Topic | Decision | Where it stands |
 | --- | --- | --- |
 | Feature preservation | The target is **13 baseline feature units**: teleport, spawn, crew, loadout, npc, inspector, quantum, build, contracts, mining, multiplayer, creative and discord. **Two optional bridges** (titanlink, voxel_bridge) are counted separately and stay outside the normal release. No silent retirement of a feature. | The host registers no feature built-ins. The release stages **12 native plugins**: spawn, crew, build, mining, npc, inspector, teleport, quantum, creative, discord, contracts and loadout (decided 2026-11-18). Multiplayer is not registered or staged. These are 13 baseline IDs, not 13 of 13 complete. Supporting data packs are not counted as features. |
-| Host and plugin dependencies | The Windows host uses an exact sco-core source pin. Standalone plugins use verified published SDK archives, never a source-checkout include tree. | See [SDK coordinates](sdk-candidate.md). |
+| Host and plugin dependencies | The Windows host used an exact sco-core source pin. Standalone plugins originally used verified published SDK archives, never a source-checkout include tree. | The extracted public kit now comes from the selected Core source. See [SDK coordinates](sdk-candidate.md). |
 | Enable and disable | Every feature has an explicit per-folder enable and disable, with no hidden built-in fallback. First-party folders are on by default and the user can disable them. | Eleven native plugin folders (creative and loadout included) ship enabled and need `plugins = on`. Discord ships with a `disabled` marker. |
 | UI | Invest in renderer-neutral SDK widgets ([sco-core #139](https://github.com/scuba-sc/sco-core/issues/139)). Command-first examples meanwhile, and no new ImGui coupling. | The spawn, crew and npc plugins own the Vehicles, Crew and NPCs pages through public `sco.widgets`. The host draws them with its own ImGui adapter. |
 | Persistent build ownership | Retained placements need scoped, removable handles that survive a plugin reload. No arbitrary entity deletion and no private-pointer fallback. | The build plugin removes its placements on unload. Persistence across a reload is not implemented. |
