@@ -5,27 +5,15 @@
 /// First and last address of a range.
 pub type Range = (u32, u32);
 
-/// `ParseAllowList`: the ranges and the list rewritten from the numbers, or None when any item
-/// is wrong. The validation is `scol_config::config::parse_allow_list`; the ranges are read back
-/// from its rewritten text.
-pub fn parse_allow_list(v: &str) -> Option<(Vec<Range>, String)> {
-    let text = scol_config::config::parse_allow_list(v)?;
+/// Use the same per-entry validation as the launcher before building either firewall rule.
+pub fn parse_allow_list(
+    value: &str,
+    skipped: impl FnMut(usize, scol_config::config::AllowListSkip),
+) -> (Vec<Range>, String) {
     let mut ranges = Vec::new();
-    for item in text.split(',').filter(|s| !s.is_empty()) {
-        let (addr, bits) = item.split_once('/')?;
-        let mut ip: u32 = 0;
-        for part in addr.split('.') {
-            ip = (ip << 8) | part.parse::<u32>().ok()?;
-        }
-        let n: u32 = bits.parse().ok()?;
-        let mask: u32 = if n == 32 {
-            0xFFFF_FFFF
-        } else {
-            !(0xFFFF_FFFFu32 >> n)
-        };
-        ranges.push((ip, ip | !mask));
-    }
-    Some((ranges, text))
+    let text =
+        scol_config::config::parse_allow_list(value, |first, last| ranges.push((first, last)), skipped);
+    (ranges, text)
 }
 
 /// `Ipv4Text`.

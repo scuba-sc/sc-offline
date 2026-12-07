@@ -75,8 +75,9 @@ strings come from the C++ source and from the golden record in `tests/golden/pc-
 ## Differences from the C++ launcher
 
 - Output goes to the `Write` the caller gives, not to the console and `data\launcher.log`.
-- `multiplayer_allow` is checked with `scol_config::config::parse_allow_list`, and the ranges are read
-  back from its rewritten text.
+- `scol_config::config::parse_allow_list` checks each `multiplayer_allow` entry independently.
+  Both firewall rules use only the retained private/VPN ranges. A rejected entry is reported
+  without discarding valid neighbors.
 - A hosts file is edited as bytes, so a non-UTF-8 byte in it survives.
 - `write_file` uses the standard library's default share mode; the C++ `WriteAll` opens with share
   mode 0.

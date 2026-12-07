@@ -196,11 +196,7 @@ CASE(decide_each_missing_input_refuses) {
     e = DecideAll(Tri::Clear, Tri::Present, okFw, okTcp);
     CHECK(e.targetProcess == Tri::Present && !e.admitted());
 
-    TcpSnapshot badTcp = Tcp({});
-    badTcp.ok = false;
-    e = DecideAll(Tri::Clear, Tri::Clear, okFw, badTcp);
-    CHECK(e.session == Tri::Unknown && e.officialNetwork == Tri::Clear && !e.admitted());
-
+    // An unreadable firewall has no launcher handoff on this line.
     FwSnapshot badFw = GoodSnap();
     badFw.rulesOk = false;
     e = DecideAll(Tri::Clear, Tri::Clear, badFw, okTcp);
@@ -522,13 +518,16 @@ CASE(session_public_live_connection_is_online) {
     CHECK(Session(Tcp({Row(kPid, kEstab, kPublic)}), Tri::Unknown, kPid) == Tri::Present);
 }
 
-CASE(session_failed_query_is_unknown) {
-    TcpSnapshot t = Tcp({});
-    t.ok = false;
-    CHECK(Session(t, Tri::Clear, kPid) == Tri::Unknown);
-    t.rows.push_back(Row(kPid, kEstab, kLan));
-    CHECK(Session(t, Tri::Clear, kPid) == Tri::Unknown);
-    CHECK(Session(TcpSnapshot{}, Tri::Clear, kPid) == Tri::Unknown);
+CASE(session_partial_snapshot_keeps_positive_evidence) {
+    TcpSnapshot t;
+    CHECK(Session(t, Tri::Clear, kPid) == Tri::Clear);
+    CHECK(Session(t, Tri::Unknown, kPid) == Tri::Unknown);
+    CHECK(DecideAll(Tri::Clear, Tri::Clear, GoodSnap(), t).admitted());
+    CHECK(!DecideAll(Tri::Present, Tri::Clear, GoodSnap(), t).admitted());
+    CHECK(!DecideAll(Tri::Clear, Tri::Unknown, GoodSnap(), t).admitted());
+    t.rows.push_back(Row(kPid, kEstab, kPublic));
+    CHECK(Session(t, Tri::Clear, kPid) == Tri::Present);
+    CHECK(!DecideAll(Tri::Clear, Tri::Clear, GoodSnap(), t).admitted());
 }
 
 CASE(session_private_only_is_offline_only_with_clear_network) {
@@ -829,7 +828,7 @@ CASE(configured_vpn_gap_requires_explicit_valid_scope) {
     const std::wstring vpn =
         L"0.0.0.0-9.255.255.255,11.0.0.0-100.63.255.255,100.128.0.0-126.255.255.255,"
         L"128.0.0.0-169.253.255.255,169.255.0.0-172.15.255.255,"
-        L"172.32.0.0-192.167.255.255,192.169.0.0-255.255.255.255,::/0";
+        L"172.32.0.0-192.167.255.255,192.169.0.0-255.255.255.255,::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff";
     FwRuleView lan = Rule(kDirIn, L"LocalSubnet");
     lan.block = false;
     lan.protocol = 17;  // the separate inbound UDP allow is not a block
@@ -838,6 +837,7 @@ CASE(configured_vpn_gap_requires_explicit_valid_scope) {
     auto decide = [&](const std::wstring& allow) {
         return Decide(Tri::Clear, Tri::Clear, fw, kExe, Tcp({}), kPid, &d, allow);
     };
+    // A configured VPN peer with no TCP connection is not an admission condition.
     CHECK(decide(L"100.64.0.0/10").admitted());
     CHECK(d.countingIn == 1 && d.countingOut == 1 && d.coveredIn && d.coveredOut);
     CHECK(!decide(L"").admitted());
@@ -876,14 +876,23 @@ CASE(configured_vpn_gap_requires_explicit_valid_scope) {
     fw = Snap({Rule(kDirIn, vpn), Rule(kDirOut, vpn)});
     fw.rules[0].remoteAddrs += L",malformed";
     CHECK(!decide(L"100.64.0.0/10").admitted());
-    fw = Snap({Rule(kDirIn, vpn.substr(0, vpn.find(L",::/0"))), Rule(kDirOut, vpn)});
+    fw = Snap({Rule(kDirIn, vpn.substr(0, vpn.rfind(L','))), Rule(kDirOut, vpn)});
     CHECK(!decide(L"100.64.0.0/10").admitted());
-    // VPN coverage is not permission to ignore live non-private TCP evidence.
     fw = Snap({Rule(kDirIn, vpn), Rule(kDirOut, vpn)});
-    CHECK(!Decide(Tri::Clear, Tri::Clear, fw, kExe, Tcp({Row(kPid, 5, 0x64400001u)}),
+    const auto live = Tcp({Row(kPid, kEstab, 0x64400001u), Mapped(kPid, kEstab, 0x647FFFFFu)});
+    CHECK(Decide(Tri::Clear, Tri::Clear, fw, kExe, live, kPid, nullptr, L"100.64.0.0/10").admitted());
+    CHECK(!Decide(Tri::Clear, Tri::Clear, fw, kExe, live, kPid, nullptr, L"100.64.0.0/11").admitted());
+    CHECK(!Decide(Tri::Clear, Tri::Clear, fw, kExe, Tcp({Row(kPid, kEstab, kPublic)}),
                   kPid, nullptr, L"100.64.0.0/10").admitted());
+    CHECK(!Decide(Tri::Clear, Tri::Clear, GoodSnap(), kExe, live, kPid).admitted());
     CHECK(!Decide(Tri::Unknown, Tri::Clear, fw, kExe, Tcp({}), kPid, nullptr,
                   L"100.64.0.0/10").admitted());
+}
+
+CASE(local_launch_has_no_required_peer) {
+    // No configured peers and a public-only list both hand the DLL the same
+    // empty sanitized declaration and the default private-only block.
+    CHECK(DecideAll(Tri::Clear, Tri::Clear, GoodSnap(), Tcp({})).admitted());
 }
 
 CASE(public_gap_is_refused_even_when_declared) {

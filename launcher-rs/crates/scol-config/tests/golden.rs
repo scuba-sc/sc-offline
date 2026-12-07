@@ -155,21 +155,38 @@ fn check_ini(g: &mut Golden) {
         let bytes = g.bytes(&format!("ini/{name}.ini"));
         let Parsed { config, messages } = Config::parse(&bytes);
         let want = g.text(&format!("ini/{name}.parsed.txt"));
-        g.expect(
-            &format!("ini/{name} parsed"),
-            &dump_config(&config, &messages, true),
-            &want,
-        );
+        let got = dump_config(&config, &messages, true);
+        if name.starts_with("allow-bad-") {
+            // Keep the classic launcher capture as history. The Rust launcher
+            // intentionally salvages good peers; its changed fields are tested separately.
+            let without_allow = |text: &str| {
+                text.lines()
+                    .filter(|line| !line.starts_with("multiplayer_allow=")
+                        && !(line.starts_with("message=") && line.contains("multiplayer_allow")))
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            };
+            g.expect(&format!("ini/{name} parsed"), &without_allow(&got), &without_allow(&want));
+        } else {
+            g.expect(&format!("ini/{name} parsed"), &got, &want);
+        }
         let paths = PlayPaths {
             data: "C:\\sc-offline\\data",
             user_dir: "C:\\Games\\StarCitizen\\LIVE\\user\\client\\0",
         };
         let want_env = g.text(&format!("ini/{name}.env.txt"));
-        g.expect(
-            &format!("ini/{name} env"),
-            &render_env(&play_env(&config, paths)),
-            &want_env,
-        );
+        let got_env = render_env(&play_env(&config, paths));
+        if name.starts_with("allow-bad-") {
+            let without_allow = |text: &str| {
+                text.lines()
+                    .filter(|line| !line.starts_with("SC_OFFLINE_MULTIPLAYER_ALLOW="))
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            };
+            g.expect(&format!("ini/{name} env"), &without_allow(&got_env), &without_allow(&want_env));
+        } else {
+            g.expect(&format!("ini/{name} env"), &got_env, &want_env);
+        }
         // The launcher inherits every switch variable as "yes": an on key replaces it with 1, an
         // off key removes it and says so.
         let want_caps = g.text(&format!("ini/{name}.caps.txt"));
@@ -729,13 +746,31 @@ fn capability_text_always_says_not_run_in_game() {
 }
 
 #[test]
-fn allow_list_examples() {
-    use scol_config::config::parse_allow_list;
-    assert_eq!(
-        parse_allow_list("100.64.0.0/10, 192.168.1.0/24").as_deref(),
-        Some("100.64.0.0/10,192.168.1.0/24")
-    );
-    assert_eq!(parse_allow_list("").as_deref(), Some(""));
-    assert_eq!(parse_allow_list("8.8.8.0/24"), None);
-    assert_eq!(parse_allow_list("10.0.0.0/8,"), None);
+fn mixed_multiplayer_declarations_keep_private_peers_and_explain_skips() {
+    for (value, position) in [
+        ("203.0.113.9/32,100.64.0.0/10", 1),
+        ("100.64.0.0/10,203.0.113.9/32", 2),
+        ("100.64.0.0/10,203.0.113.9/32,,", 2),
+    ] {
+        let parsed = Config::parse(format!("multiplayer_allow = {value}\n").as_bytes());
+        assert_eq!(parsed.config.multiplayer_allow, "100.64.0.0/10");
+        assert!(parsed.messages.iter().any(|message| {
+            message.contains(&format!("entry {position}:"))
+                && message.contains("off the public internet")
+                && message.contains("VPN")
+        }));
+    }
+    let parsed = Config::parse(b"multiplayer_allow = 10.0.0.0/8,,192.168.0.0/16,");
+    assert_eq!(parsed.config.multiplayer_allow, "10.0.0.0/8,192.168.0.0/16");
+    assert!(parsed.messages.iter().any(|message| message.contains("entry 2:")));
+    for bad in ["0010.0.0.0/8", "10.0.0.0/33", "10.0.0.0/7", "10.0.0.1/8",
+                "10.0.256.0/16", "100.64.0.0/10 extra", "*", "any", "0.0.0.0/0"] {
+        let value = format!("multiplayer_allow = {bad},100.64.0.0/10");
+        let parsed = Config::parse(value.as_bytes());
+        assert_eq!(parsed.config.multiplayer_allow, "100.64.0.0/10", "{bad}");
+        assert!(parsed.messages.iter().any(|message| message.contains("entry 1:")), "{bad}");
+    }
+    let parsed = Config::parse(b"multiplayer_allow = 203.0.113.9/32");
+    assert!(parsed.config.multiplayer_allow.is_empty());
+    assert!(parsed.messages.iter().any(|message| message.contains("off the public internet")));
 }
