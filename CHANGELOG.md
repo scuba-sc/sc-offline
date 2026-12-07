@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-The 0.8 launcher development line builds against Core SDK 2.5.0. These changes are not in the published 0.8.0 candidates or the stable 0.7.7 download.
+This section describes the 0.8 launcher development line with the Core SDK 2.5.0 source-build workflow. These changes are not in the published 0.8.0 candidates or the stable 0.7.7 download. For the SDK your checkout selects, see [SDK coordinates](docs/sdk-candidate.md).
 
 ### Fixed
 

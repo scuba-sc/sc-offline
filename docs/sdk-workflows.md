@@ -1,6 +1,6 @@
 # Build plugins against a source-built SDK: inspector and NPC
 
-This page walks through building, checking and installing `inspector` and `npc` from their sources in `plugins/`, using only the public headers in a development SDK kit built from Core source. Use it as a pattern for your own plugin. These checks use synthetic or absent providers; see [status.md](status.md) for in-game evidence.
+This guide builds, checks and installs `inspector` and `npc` from `plugins/` against the public headers in a source-built development SDK kit. Use it with a sc-offline revision that includes the [SDK 2.5.0 source-build workflow](sdk-candidate.md#sdk-250-development-line); [check the selected Core](sdk-candidate.md) first. For an older pin, use the plugin workflow at its matching sc-offline revision. These checks use synthetic or absent providers; see [Status](status.md) for in-game evidence.
 
 For plugins of your own with distinct IDs, copy the [SDK and MCP tutorial sources](../examples/sdk-mcp/README.md) instead. They supply `tutorial_npc` and `tutorial_inspector`.
 

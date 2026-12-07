@@ -9,11 +9,10 @@ repository or in a fork.
   Rust one in `launcher-rs/` (`sc-offline.exe`); `launcher/` is the C++ launcher kept as the
   fallback (`sc-offline-classic.exe`). The in-game host stays C++ in `src/`; the Rust in-game menu
   (`launcher-rs/crates/scol-menu`) is opt-in. `tools/package_release.py` builds the release folder.
-- **Core development line.** Initialize `external/sco-core` to build from its recorded revision;
-  move the pin with `python tools/update_core.py [--rev <ref>]`, or select a local comparison build
-  with `SCO_CORE_DIR`. Build standalone plugins against the public development kit from the same
-  Core source, not the host include tree or an older release download. See [Build](docs/build.md)
-  and [SDK coordinates](docs/sdk-candidate.md). The game host still uses plugin API 1.x.
+- **Core development line.** Read the [SDK coordinates](docs/sdk-candidate.md) at the recorded
+  `external/sco-core` revision. With the SDK 2.5.0 source-build workflow, use `python tools/update_core.py`
+  to move that pin or `SCO_CORE_DIR` for a local comparison build. Build standalone plugins against
+  the development kit from the selected Core, not the host include tree. See [Build](docs/build.md).
 - **Two game DLLs.** `dinput8.dll` is built with `SCO_HOST_MENU_CLIENT=OFF`, the configuration that has
   run in game; the launchers install it by default. `dinput8-rust-menu.dll` is the same sources built
   (target `dinput8_rust_menu`, option `SCO_BUILD_RUST_MENU_HOST=ON`) with the menu client on, not run in game. The Rust launcher

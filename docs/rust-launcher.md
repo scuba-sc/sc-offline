@@ -36,7 +36,7 @@ How they stack: `scol-cli` calls everything. `scol-ui` calls `scol-install`, `sc
 
 There is no separate product-config crate. The product values (catalogue URL, hosts, trust keys) are in `scol_contract::product`.
 
-At build time `scol-contract` reads the game-build facts, source SDK version (`sdk/VERSION`), and plugin API major/minor (`include/sco_api.h`) from the pinned `external/sco-core`, or from `SCO_CORE_DIR` in Cargo's environment. Home displays the source SDK label, not the development kit label or product version. A compatible plugin declares the same API major and a minor no newer than the host's. The build needs Python 3; set `PYTHON` to choose the interpreter. `tools/update_core.py` refreshes the tracked snapshots when changing the gitlink. See [SDK coordinates](sdk-candidate.md).
+With the [SDK 2.5.0 source-build workflow](sdk-candidate.md#sdk-250-development-line), `scol-contract` reads the game-build facts, source SDK version (`sdk/VERSION`), and plugin API major/minor (`include/sco_api.h`) at build time from the pinned `external/sco-core`, or from `SCO_CORE_DIR` in Cargo's environment. Home displays the source SDK label, not the development kit label or product version. A compatible plugin declares the same API major and a minor no newer than the host's. The build needs Python 3; set `PYTHON` to choose the interpreter. `tools/update_core.py` refreshes the tracked snapshots when changing the gitlink. Read the actual SDK identity from [your selected Core](sdk-candidate.md).
 
 Workspace facts that matter:
 

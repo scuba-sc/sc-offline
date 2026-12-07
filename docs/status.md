@@ -4,7 +4,7 @@ This page says what has been run in the real game and what has not. Read it befo
 
 A build, a mock, a signature match or a test without the game does not count as a game result. Only the list under "Seen in game" does.
 
-**Current source:** the unreleased 0.8 launcher line builds from Core SDK 2.5.0, using plugin API 1.1 and game pack 0.8.1. Game build **4.10.200.58746** is the static verification target. The launcher Home SDK label and plugin API come from the selected Core. The revised offline peer handling and this source package are **not run in game**. See [SDK coordinates](sdk-candidate.md).
+**SDK 2.5.0 development line:** the unreleased 0.8 launcher build on this line uses plugin API 1.1 and game pack 0.8.1. Game build **4.10.200.58746** is its static verification target. The launcher Home SDK label and plugin API come from the selected Core; use [SDK coordinates](sdk-candidate.md) to identify your checkout. The revised offline peer handling and a package from this line are **not run in game**.
 
 **Published:** [v0.7.7](https://github.com/scuba-sc/sc-offline/releases/latest) is stable; [v0.8.0-rc.1](https://github.com/scuba-sc/sc-offline/releases/tag/v0.8.0-rc.1) and [v0.8.0-rc.2](https://github.com/scuba-sc/sc-offline/releases/tag/v0.8.0-rc.2) are pre-releases based on an earlier Core SDK. There is no final 0.8.0 release.
 

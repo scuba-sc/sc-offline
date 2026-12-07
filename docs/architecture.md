@@ -2,7 +2,7 @@
 
 sc-offline is two things on top of [sco-core](https://github.com/scuba-sc/sco-core): the host that loads sco-core's kernel into Star Citizen, and the reference consumer of what sco-core publishes.
 
-The host builds from full Core source at the `external/sco-core` gitlink by default. Standalone plugins consume the extracted public development kit built from the selected source; see [SDK coordinates](sdk-candidate.md) and [Build](build.md). Neither a passing check nor a Windows build shows gameplay; see [status.md](status.md).
+The host builds from Core source at the `external/sco-core` gitlink by default. On the [SDK 2.5.0 development line](sdk-candidate.md#sdk-250-development-line), standalone plugins consume the extracted public development kit built from that same source; see [Build](build.md). Neither a passing check nor a Windows build shows gameplay; see [Status](status.md).
 
 ## Who owns what
 
@@ -54,7 +54,7 @@ The host registers no built-in feature plugins. Unbuilt legacy sources under `sr
 
 Optional plugins are folders under `data/plugins/<id>/` with a `plugin.ini`. They load only with `plugins = on` in `sc-offline.ini`. A plugin is off when its folder holds an entry named `disabled`. The launcher's Plugins page creates and deletes that marker and edits a plugin's `[settings]`; a change applies at the next game start. Hot reload (`sco.reload <plugin>`) works only inside the running game. The launcher has no channel into it.
 
-The player profile stages 12 external feature folders: creative, discord, crew, spawn, build, mining, teleport, quantum, inspector, npc, contracts and loadout. Discord keeps its disabled marker. The other eleven are enabled. Each module builds separately against the public kit built from the selected Core source, with no host-private include path. An enabled folder does not show that its services exist or that the feature works in game; see [Status](status.md).
+The player profile stages 12 external feature folders: creative, discord, crew, spawn, build, mining, teleport, quantum, inspector, npc, contracts and loadout. Discord keeps its disabled marker. The other eleven are enabled. On the SDK 2.5.0 development line each module builds separately against the public kit from the selected Core source, with no host-private include path. An enabled folder does not show that its services exist or that the feature works in game; see [Status](status.md).
 
 The [maintainer decisions](decisions.md) keep 13 baseline feature units and 2 optional bridges. Twelve of the 13 are staged. Multiplayer is the separate sc-mp repository. The launcher and the EAC and online refusal policy are unchanged. Reloading a plugin is not evidence that a provider reloads or that the game works. Native faults need a restart.
 
