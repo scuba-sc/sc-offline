@@ -28,7 +28,7 @@ if(BUILD_TESTING)
   # OS retention behavior the startup gate's load-mode rule relies on.
   if(WIN32)
     add_executable(offline_boot_patch_test offline_boot_patch_test.cpp ../../src/patches.cpp)
-    target_include_directories(offline_boot_patch_test PRIVATE ../../src "${SCO_HOST_SOURCE_DIR}/include")
+    target_include_directories(offline_boot_patch_test PRIVATE ../../src "${SCO_CORE_DIR}/include")
     foreach(scenario missing-handshake write-refused complete)
       add_test(NAME offline_boot_${scenario} COMMAND offline_boot_patch_test ${scenario})
       set_tests_properties(offline_boot_${scenario} PROPERTIES TIMEOUT 10)

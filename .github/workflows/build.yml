@@ -443,7 +443,7 @@ jobs:
           submodules: true
       - name: Test the production offline boot path without the game
         run: |
-          cmake -S tools/offline-host -B "$env:RUNNER_TEMP/offline-boot" -G "Visual Studio 18 2026" -A x64 "-DSCO_HOST_SOURCE_DIR=$env:GITHUB_WORKSPACE/external/sco-core"
+          cmake -S tools/offline-host -B "$env:RUNNER_TEMP/offline-boot" -G "Visual Studio 18 2026" -A x64
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build "$env:RUNNER_TEMP/offline-boot" --config Release --target offline_boot_patch_test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
