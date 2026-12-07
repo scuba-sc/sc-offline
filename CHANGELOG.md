@@ -9,6 +9,7 @@ This section describes the 0.8 launcher development line with the Core SDK 2.5.0
 - **Blank launcher window.** On an RTX 5070 Ti with NVIDIA driver 621.40 the window stayed white: OpenGL started but never drew a frame. The launcher window and the Rust in-game menu now draw with wgpu (Direct3D 12, then Vulkan, then Windows' software renderer on a PC without a GPU driver) and fall back to OpenGL only when wgpu cannot start. `SC_OFFLINE_RENDERER=glow` or `wgpu` forces one renderer for a bug report ([troubleshooting](docs/launcher.md#troubleshooting)). The launcher exe grows by about 3 MB. The in-game menu is not run in game.
 - **Offline multiplayer settings.** One invalid or public `multiplayer_allow` entry no longer removes working LAN or VPN entries. The Rust launcher says what it skipped and keeps the game off the public internet. A peer doesn't have to be online to start offline mode.
 - **Offline startup.** A live connection to a configured private VPN range no longer looks like public traffic. Unverified firewall or TCP evidence still prevents patching, as do outside-scope connections and failed anti-cheat or target-process checks. Not run in game.
+- The Rust launcher no longer hangs when it asks a question in the window or terminal.
 
 ### Changed
 

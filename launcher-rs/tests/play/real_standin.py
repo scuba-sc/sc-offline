@@ -10,6 +10,7 @@ ProgramData, ProgramFiles(x86), APPDATA and SystemRoot point into the scratch fo
 
 Checks: exit 0; while the stand-in runs, the mod DLL and the marker are in Bin64; after it exits both are
 gone, the helper's lines are in data\\launcher.log and the log of the previous run is kept as .1.
+The second run answers the post-session log prompt through redirected stdin, as the window does.
 Not run in game. Usage: python real_standin.py [--rust <sc-offline.exe>] [--standin <exe>]
 """
 import argparse
@@ -50,7 +51,7 @@ def main():
     shutil.copy2(a.standin, bin64 / "StarCitizen.exe")
     (here / "dinput8.dll").write_bytes(OURS_DLL)
     (here / "sc-offline.ini").write_text(
-        f"game = {win(sc)}\ncheck_updates = off\nclean_logs = never\ncrash_reports = off\n"
+        f"game = {win(sc)}\ncheck_updates = off\nclean_logs = ask\ncrash_reports = off\n"
         "block_network = off\neac_hosts = off\neac_rename = off\n")
     env = dict(os.environ)
     env.update({
@@ -62,16 +63,28 @@ def main():
     # launcher's hosts check, so give the launcher the scratch one through a copy of the environment
     env["SystemRoot"] = os.environ.get("SystemRoot", "C:\\Windows")
     failures = []
+    session_log = bin64.parent / "Game.log"
     for run in (1, 2):
+        answer = b"never\n" if run == 2 else None
         p = subprocess.Popen([str(here / "sc-offline.exe"), "play"], cwd=str(root), env=env,
-                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             stdin=subprocess.PIPE if answer else subprocess.DEVNULL)
         seen_in = False
-        deadline = time.time() + 30
-        while p.poll() is None and time.time() < deadline:
+        deadline = time.monotonic() + 30
+        while p.poll() is None and time.monotonic() < deadline:
             if (bin64 / "dinput8.dll").exists() and (bin64 / "sc-offline.installed").exists():
                 seen_in = True
+                if answer:
+                    session_log.write_text("Synthetic session log.\n", encoding="utf-8")
+                break
             time.sleep(0.05)
-        out = p.communicate(timeout=60)[0].decode("utf-8", "replace").replace("\r\n", "\n")
+        try:
+            output = p.communicate(input=answer, timeout=12 if answer else 60)[0]
+        except subprocess.TimeoutExpired:
+            p.kill()
+            output = p.communicate()[0]
+            failures.append(f"run {run}: launcher did not exit after input was supplied")
+        out = output.decode("utf-8", "replace").replace("\r\n", "\n")
         print(f"--- run {run}: exit {p.returncode}")
         print(out)
         if p.returncode != 0:
@@ -84,6 +97,13 @@ def main():
                        "Mod:      removed from Bin64; PC changes undone. Safe to go online."):
             if needle not in out:
                 failures.append(f"run {run}: missing line: {needle}")
+        if answer:
+            if "Delete these files?" not in out or "kept; won't ask again (clean_logs = never)" not in out:
+                failures.append("run 2: the launcher did not consume the log prompt answer")
+            if not session_log.is_file():
+                failures.append("run 2: the keep answer did not preserve the session log")
+            if "clean_logs = never" not in (here / "sc-offline.ini").read_text(encoding="utf-8"):
+                failures.append("run 2: the selected setting was not saved")
         log = (here / "data" / "launcher.log").read_text(errors="replace")
         if " helper play" not in log or "[+] copy " not in log:
             failures.append(f"run {run}: the helper's lines are not in launcher.log")
@@ -94,7 +114,7 @@ def main():
     if failures:
         print("FAIL:\n  " + "\n  ".join(failures))
         return 1
-    print("ok: real helper, real events, stand-in game; the mod was in while it ran and gone after")
+    print("ok: real helper, real events, stand-in game; mod cleaned up and log prompt answered")
     return 0
 
 
