@@ -8,6 +8,24 @@ A build, a mock, a signature match or a test without the game does not count as 
 
 **Published:** [v0.7.7](https://github.com/scuba-sc/sc-offline/releases/latest) is stable; [v0.8.0-rc.1](https://github.com/scuba-sc/sc-offline/releases/tag/v0.8.0-rc.1) and [v0.8.0-rc.2](https://github.com/scuba-sc/sc-offline/releases/tag/v0.8.0-rc.2) are pre-releases based on an earlier Core SDK. There is no final 0.8.0 release.
 
+## Offline mode and remote players
+
+On the SDK 2.5.0 development line, the Rust launcher keeps supported private
+and VPN IPv4 entries in `multiplayer_allow` and reports and skips public or
+invalid entries. A missing or unreachable peer never blocks an otherwise
+isolated offline launch. Unproven firewall or live connection evidence still
+refuses admission, and the anti-cheat and game-process checks still apply.
+The firewall setting does not select the host's bind or peer policy and does
+not grant Join consent. The checks so far use fixtures, not live Windows
+Firewall or in-game acceptance. Not run in game.
+
+LAN or a private VPN remains the intended route. For future community internet
+play, the recommended design keeps the game sandbox unchanged and puts public
+network traffic in a separate multiplayer process after an explicit Join. No
+public game-process exceptions are planned without an owner decision. A missing
+or failed multiplayer component will not block offline mode. No connection to
+CIG servers, anti-cheat bypass, telemetry or account tampering is in scope.
+
 ## Release candidate evidence (historical)
 
 **0.8.0-rc.2** was the second development pre-release for testers. Its game DLLs and plugins used the same sources as 0.8.0-rc.1; the launcher window changed ([changelog](../CHANGELOG.md)). See [SDK coordinates](sdk-candidate.md) for the published candidate's SDK identity and the current source build policy.
