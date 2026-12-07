@@ -161,12 +161,18 @@ fn check_ini(g: &mut Golden) {
             // intentionally salvages good peers; its changed fields are tested separately.
             let without_allow = |text: &str| {
                 text.lines()
-                    .filter(|line| !line.starts_with("multiplayer_allow=")
-                        && !(line.starts_with("message=") && line.contains("multiplayer_allow")))
+                    .filter(|line| {
+                        !line.starts_with("multiplayer_allow=")
+                            && !(line.starts_with("message=") && line.contains("multiplayer_allow"))
+                    })
                     .collect::<Vec<_>>()
                     .join("\n")
             };
-            g.expect(&format!("ini/{name} parsed"), &without_allow(&got), &without_allow(&want));
+            g.expect(
+                &format!("ini/{name} parsed"),
+                &without_allow(&got),
+                &without_allow(&want),
+            );
         } else {
             g.expect(&format!("ini/{name} parsed"), &got, &want);
         }
@@ -183,7 +189,11 @@ fn check_ini(g: &mut Golden) {
                     .collect::<Vec<_>>()
                     .join("\n")
             };
-            g.expect(&format!("ini/{name} env"), &without_allow(&got_env), &without_allow(&want_env));
+            g.expect(
+                &format!("ini/{name} env"),
+                &without_allow(&got_env),
+                &without_allow(&want_env),
+            );
         } else {
             g.expect(&format!("ini/{name} env"), &got_env, &want_env);
         }
@@ -762,15 +772,36 @@ fn mixed_multiplayer_declarations_keep_private_peers_and_explain_skips() {
     }
     let parsed = Config::parse(b"multiplayer_allow = 10.0.0.0/8,,192.168.0.0/16,");
     assert_eq!(parsed.config.multiplayer_allow, "10.0.0.0/8,192.168.0.0/16");
-    assert!(parsed.messages.iter().any(|message| message.contains("entry 2:")));
-    for bad in ["0010.0.0.0/8", "10.0.0.0/33", "10.0.0.0/7", "10.0.0.1/8",
-                "10.0.256.0/16", "100.64.0.0/10 extra", "*", "any", "0.0.0.0/0"] {
+    assert!(parsed
+        .messages
+        .iter()
+        .any(|message| message.contains("entry 2:")));
+    for bad in [
+        "0010.0.0.0/8",
+        "10.0.0.0/33",
+        "10.0.0.0/7",
+        "10.0.0.1/8",
+        "10.0.256.0/16",
+        "100.64.0.0/10 extra",
+        "*",
+        "any",
+        "0.0.0.0/0",
+    ] {
         let value = format!("multiplayer_allow = {bad},100.64.0.0/10");
         let parsed = Config::parse(value.as_bytes());
         assert_eq!(parsed.config.multiplayer_allow, "100.64.0.0/10", "{bad}");
-        assert!(parsed.messages.iter().any(|message| message.contains("entry 1:")), "{bad}");
+        assert!(
+            parsed
+                .messages
+                .iter()
+                .any(|message| message.contains("entry 1:")),
+            "{bad}"
+        );
     }
     let parsed = Config::parse(b"multiplayer_allow = 203.0.113.9/32");
     assert!(parsed.config.multiplayer_allow.is_empty());
-    assert!(parsed.messages.iter().any(|message| message.contains("off the public internet")));
+    assert!(parsed
+        .messages
+        .iter()
+        .any(|message| message.contains("off the public internet")));
 }

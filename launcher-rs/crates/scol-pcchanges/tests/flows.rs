@@ -117,7 +117,10 @@ fn a_public_allow_entry_never_opens_the_game_firewall() {
         let ini = format!("multiplayer_allow = {value}\n");
         let parsed = scol_config::Config::parse(ini.as_bytes());
         assert_eq!(parsed.config.multiplayer_allow, effective);
-        assert!(parsed.messages.iter().any(|message| message.contains("off the public internet")));
+        assert!(parsed
+            .messages
+            .iter()
+            .any(|message| message.contains("off the public internet")));
         let mut expect = machine();
         let mut keep = all_wanted();
         keep.allow = effective.to_string();
@@ -148,7 +151,8 @@ fn allow_list_parsing_and_ranges() {
         vec![(0xC0A8_0100, 0xC0A8_01FF), (0x0A01_0000, 0x0A01_FFFF)]
     );
     let mut skipped = Vec::new();
-    let (ranges, text) = parse_allow_list("203.0.113.9/32,10.0.0.1/8", |entry, _| skipped.push(entry));
+    let (ranges, text) =
+        parse_allow_list("203.0.113.9/32,10.0.0.1/8", |entry, _| skipped.push(entry));
     assert!(ranges.is_empty() && text.is_empty());
     assert_eq!(skipped, [1, 2]);
     assert_eq!(blocked_outside_lan(&[]), REMOTE_DEFAULT);

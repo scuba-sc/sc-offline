@@ -11,8 +11,11 @@ pub fn parse_allow_list(
     skipped: impl FnMut(usize, scol_config::config::AllowListSkip),
 ) -> (Vec<Range>, String) {
     let mut ranges = Vec::new();
-    let text =
-        scol_config::config::parse_allow_list(value, |first, last| ranges.push((first, last)), skipped);
+    let text = scol_config::config::parse_allow_list(
+        value,
+        |first, last| ranges.push((first, last)),
+        skipped,
+    );
     (ranges, text)
 }
 
