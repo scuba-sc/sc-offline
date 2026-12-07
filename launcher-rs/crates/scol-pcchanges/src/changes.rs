@@ -317,7 +317,11 @@ pub fn apply_pc_changes(
         ];
         let (ranges, allow_text) = if w.lan {
             parse_allow_list(&w.allow, |entry, reason| {
-                say!(out, "[!] skipped multiplayer_allow entry {entry}: {}\n", reason.message());
+                say!(
+                    out,
+                    "[!] skipped multiplayer_allow entry {entry}: {}\n",
+                    reason.message()
+                );
             })
         } else {
             (Vec::new(), String::new())
