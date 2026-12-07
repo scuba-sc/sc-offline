@@ -10,7 +10,7 @@
 [**Download**](https://github.com/scuba-sc/sc-offline/releases/latest) · [**Discord**](https://discord.gg/NJKeVfYCCC) · [**Features and status**](docs/features.md) · [**Changelog**](CHANGELOG.md) · [**Issues**](https://github.com/scuba-sc/sc-offline/issues)
 
 > [!IMPORTANT]
-> **Released:** [v0.7.7](https://github.com/scuba-sc/sc-offline/releases/tag/v0.7.7) is the latest stable release. [v0.8.0-rc.1](https://github.com/scuba-sc/sc-offline/releases/tag/v0.8.0-rc.1) and [v0.8.0-rc.2](https://github.com/scuba-sc/sc-offline/releases/tag/v0.8.0-rc.2) are tester pre-releases, not offered on the `stable` channel. **In development:** this tree describes the 0.8 launcher line built from Core SDK 2.5.0 source. It is not a new download, a final 0.8.0 release, or an in-game test result. See [Status](docs/status.md) and [SDK coordinates](docs/sdk-candidate.md).
+> **Released:** [v0.7.7](https://github.com/scuba-sc/sc-offline/releases/tag/v0.7.7) is the latest stable release. [v0.8.0-rc.1](https://github.com/scuba-sc/sc-offline/releases/tag/v0.8.0-rc.1) and [v0.8.0-rc.2](https://github.com/scuba-sc/sc-offline/releases/tag/v0.8.0-rc.2) are tester pre-releases, not offered on the `stable` channel. **In development:** this guide describes the 0.8 launcher line on Core SDK 2.5.0. Read the [SDK coordinates](docs/sdk-candidate.md) from your checkout before using that line's build instructions. The development line is not a new download, a final 0.8.0 release, or an in-game test result. See [Status](docs/status.md).
 
 sc-offline lets you play Star Citizen offline with a mod. The launcher starts the game with the mod loaded and takes the mod out again when the game closes. In game, press **M** for a menu with ships, characters, gear, saved positions and other single-player tools.
 
@@ -94,7 +94,7 @@ Start through `sc-offline.exe`. If you use an NVIDIA GPU, turn **NVIDIA Smooth M
 sc-offline is the reference consumer of the sco-core SDK. Reusable infrastructure lives in sco-core and product behavior here. When a plugin needs something the SDK lacks, add the contract and provider in sco-core and consume it here.
 
 - Start with the [SDK guide](https://github.com/scuba-sc/sco-core/blob/main/sdk/README.md), the [SDK reference](https://scuba-sc.github.io/sco-core/) and the [SDK to plugin tutorial](https://github.com/scuba-sc/sco-core/blob/main/docs/sdk-mcp-tutorial.md).
-- [Build](docs/build.md) uses full Core source at the `external/sco-core` gitlink. `python tools/update_core.py` moves that pin and regenerates the launcher facts; `SCO_CORE_DIR` selects another local Core for a build without moving the pin. [SDK workflows](docs/sdk-workflows.md) shows how to build a public development kit from the same source for standalone plugins.
+- With the [SDK 2.5.0 source-build workflow](docs/sdk-candidate.md#sdk-250-development-line), [Build](docs/build.md) uses Core at the `external/sco-core` gitlink. `python tools/update_core.py` moves that pin and regenerates the launcher facts; `SCO_CORE_DIR` selects another local Core for a build without moving the pin. [SDK workflows](docs/sdk-workflows.md) shows how to build a public development kit from the same source for standalone plugins.
 - A plugin is a folder, `data/plugins/<id>/`, with a `plugin.ini`. The host, source SDK, development kit, plugin ABI and each plugin have separate version identities.
 - The Creative plugin lives in its own repository, [`sc-creative`](https://github.com/scuba-sc/sc-creative), carried as the `external/sc-creative` submodule.
 

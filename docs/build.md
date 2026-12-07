@@ -1,6 +1,6 @@
 # Build, check and release
 
-This page is for people who build sc-offline from source. To play, use the release zip and the [README](../README.md).
+This page covers the [SDK 2.5.0 source-build workflow](sdk-candidate.md#sdk-250-development-line). Before running the commands, use a sc-offline source revision that contains that workflow and confirm the Core pin as described in [SDK coordinates](sdk-candidate.md). For an older pin, use the build instructions at its matching sc-offline revision. To play, use the release ZIP and the [README](../README.md).
 
 ## What you build
 
@@ -31,7 +31,7 @@ The host and the default CI build use full Core source at the exact `external/sc
 
 To advance the recorded Core revision to `origin/main`, run `python tools/update_core.py` from the product root, or `python tools/update_core.py --rev <ref>` to choose a revision explicitly. The script updates the submodule checkout and regenerates the launcher facts (Core SDK/ABI, game builds and capabilities) without staging them. Review and commit the gitlink and generated changes together. An SDK tag, release download or downloaded digest is not needed. See [SDK coordinates](sdk-candidate.md) and [SDK workflows](sdk-workflows.md).
 
-The development line uses Core SDK 2.5.0 and still hosts plugin API 1.x. These are source coordinates, not a release pairing. See [SDK coordinates](sdk-candidate.md) for the current kit label and published history.
+On the SDK 2.5.0 development line the game host still uses plugin API 1.x. Those are source coordinates, not a release pairing. See [SDK coordinates](sdk-candidate.md) for the development kit label and published history.
 
 ## Build the two game DLLs (Windows, x64, MSVC)
 

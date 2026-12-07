@@ -1,6 +1,6 @@
 # Release runbook: 0.8.0
 
-This is the maintainer's procedure for releasing sc-offline. The commands use `v0.8.0` as an example, not as an existing or approved release. A build does not require a published Core SDK tag or a match to any previously published Core release assets.
+This is the maintainer's release procedure for the [SDK 2.5.0 source-build workflow](sdk-candidate.md#sdk-250-development-line). Verify that your sc-offline revision includes that workflow and check its Core pin before using it. The commands use `v0.8.0` as an example, not as an existing or approved release. The source-built workflow does not require a published Core SDK tag or a match to previously published Core release assets.
 
 Only maintainers decide what to release, tag, publish, promote or withdraw. A successful CI run is not that decision. A package rebuilt by CI is new evidence: local builds and previous gameplay observations do not establish that this package works in game. See [Status](status.md) for recorded results.
 

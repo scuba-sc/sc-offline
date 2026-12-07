@@ -1,12 +1,16 @@
 # SDK coordinates
 
-## Current source and SDK identity
+## SDK identity of a checkout
 
-The sc-offline commit records one Core revision, the `external/sco-core` gitlink. Its submodule configuration says `branch = main`, but `git submodule update --init` and normal CI still use the recorded commit. `python tools/update_core.py [--rev <ref>]` moves that pin and regenerates the launcher facts; see [Build](build.md#get-the-source).
+The sc-offline commit records one Core revision in the `external/sco-core` gitlink. Run `git submodule update --init external/sco-core` from the checkout root to select that revision. The submodule's `branch = main` setting does not make this command follow Core's `main`.
 
-The host builds from full Core source at the gitlink or an explicit `SCO_CORE_DIR` override. Standalone plugins use only the extracted public `legacy` kit built from that source. `sdk/VERSION` identifies the Core source SDK; `sdk/DEVELOPMENT_VERSION` names the development kit built with `--development`. Neither version label identifies the Core commit, plugin ABI, game pack or game build. Record those separately along with a kit digest when reporting proof results. See [SDK workflows](sdk-workflows.md) for both local kit builds and isolated proofs.
+Read `external/sco-core/sdk/VERSION` for the source SDK, `external/sco-core/sdk/DEVELOPMENT_VERSION` for the development kit label, and the non-comment line in `external/sco-core/sdk/CANDIDATE_TAG` for the candidate target. A candidate target does not prove publication. If you build with an explicit `SCO_CORE_DIR` override, read the corresponding files in that Core checkout instead. Record the Core commit, plugin API, game pack and game build separately from the SDK version, along with the kit digest for a plugin proof.
 
-| Development coordinate | Current value | Source |
+## SDK 2.5.0 development line
+
+These are the coordinates of the 2.5.0 development line, not necessarily those of your checkout. Follow the [source-build guide](build.md) and [SDK workflows](sdk-workflows.md) below only with a sc-offline revision that includes the source-built SDK workflow and selects Core SDK 2.5.0. On a revision with an earlier pin, use the instructions for that revision instead of substituting a newer SDK kit.
+
+| Development coordinate | Value on the 2.5.0 line | Source |
 |---|---|---|
 | Core source SDK shown by the launcher | `2.5.0` | `external/sco-core/sdk/VERSION` |
 | Public development kit | `2.5.0-dev.1` | `external/sco-core/sdk/DEVELOPMENT_VERSION` |
@@ -14,7 +18,7 @@ The host builds from full Core source at the gitlink or an explicit `SCO_CORE_DI
 | Existing host plugin API | `1.1` | Core `include/sco_api.h` |
 | Star Citizen game pack / verified static game build | `0.8.1` / `4.10.200.58746` | Selected Core game pack and build metadata |
 
-Use the files at the selected Core revision if they differ from this table. The SDK 2.5.0 label does not require an API 2 host. A plugin can target an older API 1.x minor with `SCO_PLUGIN_TARGET_API_MINOR` or the scaffold option `--target-api`; guard newer calls by table extent. Core's separate Platform 3.0 work uses ABI 2 and does not change the ABI of this host.
+On this line the host builds from full Core source, while standalone plugins use the public `legacy` kit built from that same source. The SDK 2.5.0 label does not require an API 2 host. To target an older API 1.x minor with this kit, set `SCO_PLUGIN_TARGET_API_MINOR` or use the scaffold option `--target-api`, and guard newer calls by table extent. Core's separate Platform 3.0 work uses ABI 2 and does not change the ABI of this host.
 
 The [stable sc-offline download](https://github.com/scuba-sc/sc-offline/releases/latest) is **v0.7.7**. **v0.8.0-rc.1** and **v0.8.0-rc.2** are published pre-releases. The latest full Core SDK is **sdk-v2.4.0** and **sdk-v2.4.1-rc.1** is a published pre-release. None of those tags publishes this development line or gives it in-game acceptance.
 

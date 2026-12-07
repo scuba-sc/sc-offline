@@ -1,6 +1,6 @@
 # launcher-rs
 
-Rust workspace for `sc-offline.exe` and the opt-in in-game menu `sc_offline_menu.dll`. The published 0.8.0 candidates introduced these binaries; this checkout builds the development line. The C++ launcher in `launcher/` ships beside the Rust launcher as `sc-offline-classic.exe`. See the [launcher reference](../docs/rust-launcher.md) and [menu reference](../docs/rust-menu.md).
+Rust workspace for `sc-offline.exe` and the opt-in in-game menu `sc_offline_menu.dll`. The published 0.8.0 candidates introduced these binaries. The C++ launcher in `launcher/` ships beside the Rust launcher as `sc-offline-classic.exe`. See the [launcher reference](../docs/rust-launcher.md) and [menu reference](../docs/rust-menu.md).
 
 None of this has been run in game; see [docs/status.md](../docs/status.md).
 
@@ -8,7 +8,7 @@ None of this has been run in game; see [docs/status.md](../docs/status.md).
 
 Needs rustup and cargo on `PATH`. The toolchain is pinned in `rust-toolchain.toml` (1.99.0, target `x86_64-pc-windows-msvc`). On Windows the MSVC linker must be reachable (Visual Studio 2022 or newer Build Tools). `cargo deny` is a separate tool: `cargo install cargo-deny --locked`.
 
-The build needs Python 3 and the initialized `external/sco-core` submodule. Cargo reads the SDK version from Core's `sdk/VERSION` and the plugin API from `include/sco_api.h`; neither comes from a release download. Set `SCO_CORE_DIR` in the environment to an absolute checkout path to change Core for a local build, and `PYTHON` to select the interpreter. See [SDK coordinates](../docs/sdk-candidate.md).
+The commands below apply to a checkout with the [SDK 2.5.0 source-build workflow](../docs/sdk-candidate.md#sdk-250-development-line). For that build, initialize `external/sco-core` and install Python 3. Cargo reads the SDK version from the selected Core's `sdk/VERSION` and the plugin API from `include/sco_api.h`. Set `SCO_CORE_DIR` to choose a different local Core and `PYTHON` to choose the interpreter. See [SDK coordinates](../docs/sdk-candidate.md) to check your actual pin.
 
 ```
 cd launcher-rs

@@ -2,9 +2,9 @@
 
 Maintainer: **scubamount**. This page records product decisions with their dates. A decision here is policy, not a claim that the work is finished or that anything was run in game; [Status](status.md) records that. Nothing here tags, publishes or certifies a release.
 
-## Current Core build policy
+## Core build policy on the SDK 2.5.0 development line
 
-One `external/sco-core` gitlink supplies the default host source and the source of the public development SDK used by standalone plugin checks. That replaces the published-archive dependency and release guard recorded below. The maintainers alone decide and verify product and SDK publications. See [Build](build.md), [SDK workflows](sdk-workflows.md) and the [release runbook](release-runbook.md).
+On this line one `external/sco-core` gitlink supplies the default host source and the public development SDK used by standalone plugin checks. That replaces the earlier published-archive dependency and release guard. The maintainers alone decide and verify product and SDK publications. See [which SDK your checkout uses](sdk-candidate.md) before following the [build](build.md), [plugin](sdk-workflows.md) or [release](release-runbook.md) workflows.
 
 On the SDK 2.5.0 development line, SDK and game-pack versions describe the selected source, not a release approval. The existing game host uses plugin API 1.x; a Core update does not require rewriting launcher version strings. See [SDK coordinates](sdk-candidate.md).
 
