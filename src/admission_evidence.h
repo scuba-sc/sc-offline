@@ -5,8 +5,9 @@
 // host. The Windows probe (admission_probe.cpp) fills the plain views below; every decision lives here.
 //
 // Invariant, enforced everywhere in this file: a field is Clear only when a branch holds positive proof.
-// A failed, missing, unreadable or unparseable input yields Unknown, never Clear.
+// A failed input yields Unknown unless another input positively proves the condition.
 #include <algorithm>
+#include <atomic>
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
@@ -489,9 +490,9 @@ inline bool RemoteIsPrivate(const TcpRow& r, const std::vector<V4Range>& allowed
     return false;  // every other IPv6 remote, including :: and ULA, is treated as not private
 }
 
-// Any observed outside-scope live TCP connection is positive online evidence, even with
-// a partial snapshot. Otherwise the firewall proof is sufficient: unreadable TCP does not
-// contradict it. UDP has no remote endpoint in the table; the firewall is its only proof.
+// Any observed outside-scope live TCP connection is positive online evidence, even with a
+// partial snapshot. A complete TCP reading and firewall proof are required for a normal
+// clear verdict. UDP has no remote endpoint in the table; the firewall is its only proof.
 inline Tri Session(const TcpSnapshot& tcp, Tri officialNetwork, uint32_t pid,
                    const std::vector<V4Range>& allowed = {}) {
     if (pid == 0) return Tri::Unknown;
@@ -500,7 +501,7 @@ inline Tri Session(const TcpSnapshot& tcp, Tri officialNetwork, uint32_t pid,
         if (r.state == kTcpListen || r.state == kTcpTimeWait || r.state == kTcpClosed) continue;
         if (!RemoteIsPrivate(r, allowed)) return Tri::Present;
     }
-    return officialNetwork == Tri::Clear ? Tri::Clear : Tri::Unknown;
+    return tcp.ok && officialNetwork == Tri::Clear ? Tri::Clear : Tri::Unknown;
 }
 
 struct Evidence {
@@ -508,6 +509,7 @@ struct Evidence {
     Tri officialNetwork = Tri::Unknown;
     Tri antiCheat = Tri::Unknown;
     Tri targetProcess = Tri::Unknown;
+    bool entryOnlyFirewallProof = false;
     bool admitted() const {
         return session == Tri::Clear && officialNetwork == Tri::Clear && antiCheat == Tri::Clear &&
                targetProcess == Tri::Clear;
@@ -530,6 +532,8 @@ inline Evidence Decide(Tri antiCheat, Tri targetProcess, const FwSnapshot& fw, c
         if (detail) *detail = {};
     }
     e.session = Session(tcp, e.officialNetwork, pid, allowed);
+    e.entryOnlyFirewallProof =
+        pid != 0 && !tcp.ok && e.officialNetwork == Tri::Clear && e.session == Tri::Unknown;
     return e;
 }
 
@@ -553,6 +557,17 @@ public:
     // targetProcess is cheap and read fresh on every call by the caller: a cached entry is used only while its
     // targetProcess equals `freshTarget`, otherwise it is dropped; the result carries `freshTarget`.
     Evidence Get(Tri freshTarget) { return Run(true, freshTarget); }
+
+    // Only the installed, unreleased entry gate justifies using firewall proof without
+    // a complete TCP reading. Apply that exception after probing and only to the caller's
+    // copy: neither the positive cache nor a single-flight waiter can inherit it.
+    Evidence GetForAdmission(Tri freshTarget, const std::atomic<bool>& gateInstalled,
+                             const std::atomic<bool>& gateReleased) {
+        Evidence e = Get(freshTarget);
+        if (e.entryOnlyFirewallProof && gateInstalled.load(std::memory_order_acquire) &&
+            !gateReleased.load(std::memory_order_acquire)) e.session = Tri::Clear;
+        return e;
+    }
 
     void Invalidate() {
         std::lock_guard<std::mutex> lk(m_);
