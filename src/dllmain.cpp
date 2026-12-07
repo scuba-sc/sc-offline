@@ -466,7 +466,6 @@ static void LogEvidenceIfChanged(const admission::Evidence& ev) {
         fw.countingIn == lastFw.countingIn && fw.countingOut == lastFw.countingOut &&
         fw.coveredIn == lastFw.coveredIn && fw.coveredOut == lastFw.coveredOut &&
         d.exeOk == lastDetail.exeOk && d.fwHr == lastDetail.fwHr && d.tcpError == lastDetail.tcpError &&
-        last.entryOnlyFirewallProof == ev.entryOnlyFirewallProof &&
         (!d.fwHr || std::strcmp(d.fwStage, lastDetail.fwStage) == 0) &&
         (!d.tcpError || std::strcmp(d.tcpStage, lastDetail.tcpStage) == 0))
         return;
@@ -487,8 +486,6 @@ static void LogEvidenceIfChanged(const admission::Evidence& ev) {
         SessionName(ev.session), CheckName(ev.officialNetwork), CheckName(ev.antiCheat), CheckName(ev.targetProcess),
         d.profiles, d.rules, d.ms, d.enabledProfiles, d.firewall.countingIn, d.firewall.countingOut,
         d.firewall.coveredIn, d.firewall.coveredOut, failure);
-    if (ev.admitted() && ev.entryOnlyFirewallProof)
-        Log("[g1] warning: TCP connection evidence incomplete; firewall isolation verified before game entry");
 }
 
 // [startup] 1/8, once: which readings were not Clear, by name only (later changes: the [g1] line).
@@ -510,8 +507,7 @@ static void LogAdmissionMilestone(const admission::Evidence& ev) {
 }
 
 static sco::game::host::Admission InspectOfflineEnvironment() {
-    const admission::Evidence ev =
-        g_evidence.GetForAdmission(InspectTargetProcess(), g_startupGateInstalled, g_startupGateReleased);
+    const admission::Evidence ev = g_evidence.Get(InspectTargetProcess()); // target read fresh every call
     LogEvidenceIfChanged(ev);
     LogAdmissionMilestone(ev);
     sco::game::host::Admission evidence;

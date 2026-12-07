@@ -522,6 +522,8 @@ CASE(session_partial_snapshot_keeps_positive_evidence) {
     TcpSnapshot t;
     CHECK(Session(t, Tri::Clear, kPid) == Tri::Unknown);
     CHECK(Session(t, Tri::Unknown, kPid) == Tri::Unknown);
+    const auto e = DecideAll(Tri::Clear, Tri::Clear, GoodSnap(), t);
+    CHECK(e.officialNetwork == Tri::Clear && e.session == Tri::Unknown && !e.admitted());
     t.rows.push_back(Row(kPid, kEstab, kPublic));
     CHECK(Session(t, Tri::Clear, kPid) == Tri::Present);
     CHECK(!DecideAll(Tri::Clear, Tri::Clear, GoodSnap(), t).admitted());
@@ -592,46 +594,6 @@ Evidence AllClear() {
     Evidence e;
     e.session = e.officialNetwork = e.antiCheat = e.targetProcess = Tri::Clear;
     return e;
-}
-
-CASE(runtime_admission_tolerates_incomplete_tcp_only_while_gate_is_held) {
-    FakeClock clk;
-    const auto fw = GoodSnap();
-    TcpSnapshot tcp;
-    Tri antiCheat = Tri::Clear;
-    std::atomic<bool> installed{false}, released{false};
-    bool releaseDuringProbe = false;
-    EvidenceCache cache(clk.fn(), [&] {
-        if (releaseDuringProbe) released.store(true, std::memory_order_release);
-        return DecideAll(antiCheat, Tri::Clear, fw, tcp);
-    });
-    auto inspect = [&](Tri target = Tri::Clear) {
-        return cache.GetForAdmission(target, installed, released);
-    };
-
-    CHECK(!inspect().admitted());  // no installed gate is not a pre-entry hold
-    installed.store(true, std::memory_order_release);
-    CHECK(inspect().admitted());
-    CHECK(!inspect(Tri::Unknown).admitted());
-    antiCheat = Tri::Present;
-    CHECK(!inspect().admitted());
-    antiCheat = Tri::Clear;
-    tcp.rows.push_back(Row(kPid, kEstab, kPublic));
-    CHECK(inspect().session == Tri::Present);
-    CHECK(!inspect().admitted());
-    tcp.rows.clear();
-    CHECK(inspect().admitted());
-
-    // Release while a probe is executing and get the same result on the next call,
-    // still within the normal cache TTL and without help from StartHostKit's invalidation.
-    releaseDuringProbe = true;
-    const Evidence afterRelease = inspect();
-    CHECK(afterRelease.officialNetwork == Tri::Clear && afterRelease.session == Tri::Unknown &&
-          !afterRelease.admitted());
-    releaseDuringProbe = false;
-    CHECK(!inspect().admitted());
-    tcp.ok = true;
-    CHECK(inspect().admitted());
 }
 
 CASE(cache_positive_is_cached_within_ttl) {
