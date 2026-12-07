@@ -26,6 +26,8 @@ Differences from a byte-for-byte diff, by design and listed here so nothing is h
   * the Rust usage text has three lines the C++ usage lacks, because the C++ launcher has no `stop`, no
     `report` and no `plugins` command (RUST_ONLY_USAGE_LINES below). Exactly those lines are dropped from
     the Rust output; any other difference in the usage text still fails.
+  * status_ini_messages requires each launcher's exact multiplayer_allow warning once. Only that
+    scenario compares the two warnings as equivalents; all other status text must still match.
   * paths are ASCII. The C++ launcher prints wide paths with %ls in the "C" locale, which stops at a
     character it cannot convert; the Rust one prints UTF-8. That is not emulated.
 
@@ -79,6 +81,7 @@ class Ctx:
         self.sc = self.lib / "StarCitizen"
         self.live = self.sc / "LIVE"
         self.bin = self.live / "Bin64"
+        self.warning_pair = None
         for d in (self.cpp, self.rust, self.pd, self.pf86, self.appdata, self.lib,
                   self.sysroot / "System32" / "drivers" / "etc"):
             d.mkdir(parents=True, exist_ok=True)
@@ -496,6 +499,11 @@ def status_ini_messages(c):
            b"exp_audio_native = sometimes\nasop_fleet_list = both\nupdate_channel = nightly\n"
            b"clean_logs = sometimes\nmining = on\nmultiplayer_allow = 8.8.8.8/24\n"
            b"boot_map = PU\nchannel =\n\n")
+    c.warning_pair = (
+        "[!] sc-offline.ini line 11: multiplayer_allow must be up to 8 private IPv4 ranges like 100.64.0.0/10; ignored",
+        "[!] sc-offline.ini line 11: skipped multiplayer_allow entry 1: "
+        "expected a private or VPN IPv4 range such as 100.64.0.0/10",
+    )
     return ["status", "--game", win(c.sc)], ["sc-offline.ini line 3: expected key = value", "unknown key 'not_a_key'"], 0
 
 
@@ -691,7 +699,18 @@ def main():
         problems = []
         if r_code != c_code:
             problems.append("exit code: C++ %d, Rust %d" % (c_code, r_code))
-        if r_out != c_out:
+        comparable_rust = r_out
+        if ctx.warning_pair:
+            cpp_warning, rust_warning = (line + "\n" for line in ctx.warning_pair)
+            cpp_lines, rust_lines = c_out.splitlines(keepends=True), r_out.splitlines(keepends=True)
+            if cpp_lines.count(cpp_warning) != 1:
+                problems.append("C++ must emit exactly one warning line %r" % cpp_warning.rstrip("\n"))
+            if rust_lines.count(rust_warning) != 1:
+                problems.append("Rust must emit exactly one warning line %r" % rust_warning.rstrip("\n"))
+            else:
+                rust_lines[rust_lines.index(rust_warning)] = cpp_warning
+                comparable_rust = "".join(rust_lines)
+        if comparable_rust != c_out:
             problems.append("output differs")
         if code is not None and c_code != code:
             problems.append("expected exit code %d, C++ gave %d (scenario is wrong)" % (code, c_code))
@@ -713,7 +732,7 @@ def main():
             print("FAIL %s  args=%s" % (name, args))
             for p in problems:
                 print("     " + p)
-            if r_out != c_out:
+            if r_out != c_out or ctx.warning_pair:
                 print("  --- C++ ---\n" + c_out + "  --- Rust ---\n" + r_out + "  ---")
         else:
             print("ok   %s  (exit %d, %d lines)" % (name, c_code, c_out.count("\n")))

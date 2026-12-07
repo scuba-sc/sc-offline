@@ -25,6 +25,9 @@ python tests/status/compare_status.py --cpp <build dir>/bin/Release/sc-offline.e
   from the output before comparing; any other difference in the usage still fails. The crate test
   `the_usage_differs_from_the_cpp_usage_by_exactly_the_rust_only_lines` reads `kUsage` from `launcher.cpp`
   and checks the same.
+- The malformed `multiplayer_allow` fixture requires one exact warning from each launcher: the C++
+  launcher ignores the entire setting, and the Rust launcher names the skipped entry and the reason.
+  Only those two warning lines are treated as equivalent, and their position in the output must match.
 - Line endings are normalised (the C++ launcher prints CRLF to a pipe) and the version banner is
   compared with the version replaced. Paths are ASCII.
 - The registry and the fixed drives cannot be redirected. A real install on the PC can show up as an
