@@ -540,7 +540,7 @@ static void StartOffline() {
     // Per-patch ok/failed lines follow in LogStartup; the patch results are private to patches.cpp.
     Log("[startup] 3/8 offline patches: %s", g_offline ? "applied (per-patch results follow)" : "refused or failed");
     if (!g_offline) {
-        Log("[startup] host stays prepared: no plugins or menu will load; the game continues with whatever patches the per-patch lines list; close the game");
+        Log("[startup] offline startup stopped before the boot patches were applied; no plugins or menu will load. Check the patch results below and close the game.");
         return;
     }
     InstallHooks();
