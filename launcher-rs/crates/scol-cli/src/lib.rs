@@ -626,8 +626,8 @@ impl Backend for RealBackend {
 
 /// [`run_with`] on the real PC with the process's own streams.
 pub fn run_process(args: &[String], here: &str) -> i32 {
-    let stdin = std::io::stdin();
-    let mut stdin = stdin.lock();
+    // Commands may read whole answers from stdin themselves; don't hold its lock across dispatch.
+    let mut stdin = std::io::stdin();
     let stdout = std::io::stdout();
     let mut stdout = stdout.lock();
     let mut stderr = std::io::stderr();
@@ -648,7 +648,7 @@ pub fn run_process(args: &[String], here: &str) -> i32 {
 /// Runs the command line with the real backend, writing to `out` (stdin is the process's own, stderr too).
 /// For `help`, `status` and argument errors, which never reach the backend.
 pub fn run(args: &[String], here: &str, out: &mut dyn Write) -> i32 {
-    let mut stdin = std::io::stdin().lock();
+    let mut stdin = std::io::stdin();
     let mut stderr = std::io::stderr();
     run_with(
         args,
