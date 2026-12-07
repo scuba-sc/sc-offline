@@ -209,11 +209,10 @@ Dated records are in [decisions.md](decisions.md). The ones that shape this code
 - The contract between launcher and game does not change. The new launcher reads the old ini, data files and `pc-changes.txt`, and updates 0.7.x in place. Manifest format 1, tag equals `SCO_VERSION`.
 - PC changes are copied exactly and never widened. The maintainer reviews `scol-pcchanges` before it replaces the C++ code in a release. The docs never say the launcher leaves anti-cheat alone.
 - One binary with a hidden `--helper` mode, not a separate helper exe.
-- WinHTTP for network, no rustls or ring. egui with the glow backend: 3.4 MB against 6.4 MB for wgpu and 105 against 162 crates in the spike. Fonts come from Windows, none are bundled.
+- WinHTTP for network, no rustls or ring. The launcher uses egui with glow: the renderer experiment measured 3.4 MB and 105 crates for glow, versus 6.4 MB and 162 crates for wgpu. The experiment is kept outside this repository. Fonts come from Windows; none are bundled.
 - Catalogue: signed index, first-party and reviewed entries only, everything lands disabled, local plugins always allowed. Only the launcher process uses the network, and only on a user action. `status` makes no request.
 - The five capability switches are on by default and visible; `exp_entities_diag` is off. Names of the launchers: Rust is `sc-offline.exe`, C++ is `sc-offline-classic.exe` and can undo PC changes from the same record.
 - Two game DLLs, chosen by the launcher from `menu`. See above.
-- The spike that chose glow is kept as a historical record: `launcher-rs/spike/egui-launcher/REPORT.md`.
 
 ## Open work
 

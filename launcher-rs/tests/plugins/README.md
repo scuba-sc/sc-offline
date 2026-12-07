@@ -4,8 +4,8 @@
 `creative-proof.py` runs the whole plugin chain with the real creative plugin in a scratch
 install: zip with the SDK layout, index built and signed with the sc-plugins tools (TEST key),
 then `catalogue list`, `catalogue install`, `enable`, `list`, a replayed older index, `remove`,
-with a file-tree diff after every step. `creative-proof.transcript.txt` is the output of the last
-run. The creative files were taken from an existing build (read only), not built here. `creative.dll` was never loaded.
+with a file-tree diff after every step. Save the transcript to a scratch folder. The
+creative files come from an existing build (read only); the proof does not load `creative.dll`.
 None of this has been run in game; see [docs/status.md](../../../docs/status.md).
 
 ```text

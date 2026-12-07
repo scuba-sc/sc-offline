@@ -213,7 +213,7 @@ The `release` job then:
 
 1. refuses unless `external/sco-core` is the commit of the published `sdk-v2.4.1` release, the Core there says SDK 2.4.1, and every pin agrees (`tools/bump_sdk_pin.py --check`);
 2. downloads the launcher, DLL and plugin artifacts the jobs above built;
-3. runs `tools/package_release.py --check-tree`. That assembles the folder and zip, writes `manifest.json`, reads the zip back against it, and runs `tools/check_package_tree.py` (commands and lists resolve, no build-machine path in a binary, every relative Markdown link resolves inside the package, `docs/handoff/` is absent);
+3. runs `tools/package_release.py --check-tree`. That assembles the folder and zip, writes `manifest.json`, reads the zip back against it, and runs `tools/check_package_tree.py` (commands and lists resolve, no build-machine path in a binary, every relative Markdown link resolves inside the package);
 4. creates the GitHub release **as a pre-release**, with the zip and `dinput8.dll`.
 
 ## 9. Verify the published zip

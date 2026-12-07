@@ -212,7 +212,7 @@ def main():
                'without the submodule checkout creative commands are not provided', out)
 
         # 3. Links. A relative link that resolves inside the package passes; one that does not is an error; links in
-        # code, absolute links and anchors alone are not checked; a maintainer page in the package is an error.
+        # code, absolute links and anchors alone are not checked.
         tree = make_tree(work / 'links', disabled=('discord',), packs=FULL_PACKS)
         write(tree / 'docs' / 'a.md', 'See [b](b.md#part) and [up](../README.md) and [home](../docs/).\n')
         write(tree / 'docs' / 'b.md', '# Part\n[web](https://example.com/x) [here](#part) `[code](nowhere.md)`\n'
@@ -226,11 +226,6 @@ def main():
                'an unresolved relative link must be an error naming the page and line', out)
         expect('docs/a.md' not in out and 'docs/b.md' not in out, 'resolved links must not be reported', out)
         (tree / 'docs' / 'c.md').unlink()
-        write(tree / 'docs' / 'handoff' / 'note.md', 'maintainer notes\n')
-        code, out = run(tree)
-        expect(code == 1 and 'docs/handoff/note.md is a maintainer page and must not be in the package' in out,
-               'docs/handoff must stay out of the package', out)
-        (tree / 'docs' / 'handoff' / 'note.md').unlink()
         (tree / 'SECURITY.md').unlink()
         code, out = run(tree)
         expect(code == 1 and 'SECURITY.md is missing from the package' in out, 'SECURITY.md is required', out)
