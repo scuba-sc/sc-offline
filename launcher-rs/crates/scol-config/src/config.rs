@@ -174,84 +174,89 @@ pub fn parse_clean_logs(v: &str) -> Option<LogChoice> {
     parse_on_off(v).map(|on| if on { LogChoice::Ask } else { LogChoice::Never })
 }
 
-/// `multiplayer_allow`: up to 8 private IPv4 ranges `a.b.c.d/n` (n 8 to 32, no host bits set),
-/// separated by commas. Returns the list rewritten from the numbers, or None when any item is
-/// wrong. An empty value is a valid empty list.
-pub fn parse_allow_list(v: &str) -> Option<String> {
-    let mut canonical = String::new();
-    let mut count = 0usize;
-    let mut pos = 0usize;
-    while pos < v.len() {
-        let comma = v[pos..].find(',').map(|i| pos + i).unwrap_or(v.len());
-        let item = trim(&v[pos..comma]);
-        pos = comma + 1;
-        let b = item.as_bytes();
-        let mut cursor = 0usize;
-        let number = |max_digits: usize, cursor: &mut usize| -> Option<u32> {
-            let start = *cursor;
-            let mut value: u32 = 0;
-            while *cursor < b.len() && b[*cursor].is_ascii_digit() {
-                if *cursor - start == max_digits {
-                    return None;
-                }
-                value = value * 10 + u32::from(b[*cursor] - b'0');
-                *cursor += 1;
-            }
-            if *cursor == start {
-                None
-            } else {
-                Some(value)
-            }
-        };
-        let separator = |expected: u8, cursor: &mut usize| -> bool {
-            if *cursor == b.len() || b[*cursor] != expected {
-                return false;
-            }
-            *cursor += 1;
-            true
-        };
-        let a = number(3, &mut cursor)?;
-        if !separator(b'.', &mut cursor) {
-            return None;
+/// Why one multiplayer declaration was not used.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AllowListSkip {
+    Invalid,
+    OutsidePrivate,
+    Limit,
+}
+
+impl AllowListSkip {
+    pub fn message(self) -> &'static str {
+        match self {
+            Self::Invalid => "expected a private or VPN IPv4 range such as 100.64.0.0/10",
+            Self::OutsidePrivate => "offline mode keeps the game off the public internet; reach remote players through a private VPN range or a relay reached over that VPN",
+            Self::Limit => "the existing limit of eight accepted ranges has been reached",
         }
-        let bb = number(3, &mut cursor)?;
-        if !separator(b'.', &mut cursor) {
-            return None;
-        }
-        let c = number(3, &mut cursor)?;
-        if !separator(b'.', &mut cursor) {
-            return None;
-        }
-        let d = number(3, &mut cursor)?;
-        if !separator(b'/', &mut cursor) {
-            return None;
-        }
-        let n = number(2, &mut cursor)?;
-        if cursor != b.len() {
-            return None;
-        }
-        if a > 255 || bb > 255 || c > 255 || d > 255 || !(8..=32).contains(&n) || count >= 8 {
-            return None;
-        }
-        let ip = (a << 24) | (bb << 16) | (c << 8) | d;
-        let mask: u32 = if n == 32 {
-            0xFFFF_FFFF
-        } else {
-            !(0xFFFF_FFFFu32 >> n)
-        };
-        if ip & !mask != 0 || !private_range(ip, ip | !mask) {
-            return None;
-        }
-        count += 1;
-        if comma < v.len() && pos == v.len() {
-            return None;
-        }
-        if !canonical.is_empty() {
-            canonical.push(',');
-        }
-        canonical.push_str(&format!("{a}.{bb}.{c}.{d}/{n}"));
     }
-    Some(canonical)
+}
+
+// Read and validate one canonicalizable numeric IPv4 prefix, retaining the classic syntax.
+fn allow_item(item: &str) -> Result<(u32, u32, u32), AllowListSkip> {
+    let address = || -> Option<(u32, u32)> {
+        let (address, bits) = item.split_once('/')?;
+        let decimal = |number: &str, digits: usize| -> Option<u32> {
+            if number.is_empty()
+                || number.len() > digits
+                || !number.bytes().all(|b| b.is_ascii_digit())
+            {
+                return None;
+            }
+            number.parse().ok()
+        };
+        let mut octets = address.split('.');
+        let mut ip = 0;
+        for _ in 0..4 {
+            let octet = decimal(octets.next()?, 3)?;
+            if octet > 255 {
+                return None;
+            }
+            ip = (ip << 8) | octet;
+        }
+        let n = decimal(bits, 2)?;
+        (octets.next().is_none() && n <= 32).then_some((ip, n))
+    };
+    let (first, bits) = address().ok_or(AllowListSkip::Invalid)?;
+    let host_mask = u32::MAX.checked_shr(bits).unwrap_or(0);
+    if first & host_mask != 0 {
+        return Err(AllowListSkip::Invalid);
+    }
+    let last = first | host_mask;
+    if !private_range(first, last) {
+        return Err(AllowListSkip::OutsidePrivate);
+    }
+    Ok((first, last, bits))
+}
+
+/// Canonicalize the accepted entries and report each omitted entry separately, using
+/// one-based entry numbers. A skipped entry never changes a different entry's validity.
+pub fn parse_allow_list(
+    value: &str,
+    mut accepted: impl FnMut(u32, u32),
+    mut skipped: impl FnMut(usize, AllowListSkip),
+) -> String {
+    use std::fmt::Write;
+    let mut canonical = String::new();
+    if trim(value).is_empty() {
+        return canonical;
+    }
+    let mut count = 0;
+    for (index, item) in value.split(',').enumerate() {
+        match allow_item(trim(item)) {
+            Ok((first, last, bits)) if count < 8 => {
+                if count > 0 {
+                    canonical.push(',');
+                }
+                let _ = write!(canonical, "{}/{bits}", std::net::Ipv4Addr::from(first));
+                accepted(first, last);
+                count += 1;
+            }
+            Ok(_) => skipped(index + 1, AllowListSkip::Limit),
+            Err(reason) => skipped(index + 1, reason),
+        }
+    }
+    canonical
 }
 
 impl Config {
@@ -325,15 +330,16 @@ impl Config {
             } else if is("multiplayer") {
                 on_off(&mut c.multiplayer, "multiplayer", &mut messages);
             } else if is("multiplayer_allow") {
-                match parse_allow_list(v) {
-                    Some(list) => c.multiplayer_allow = list,
-                    None => {
-                        c.multiplayer_allow.clear();
+                c.multiplayer_allow = parse_allow_list(
+                    v,
+                    |_, _| {},
+                    |entry, reason| {
                         messages.push(format!(
-                            "[!] sc-offline.ini line {line_no}: multiplayer_allow must be up to 8 private IPv4 ranges like 100.64.0.0/10; ignored"
+                            "[!] sc-offline.ini line {line_no}: skipped multiplayer_allow entry {entry}: {}",
+                            reason.message()
                         ));
-                    }
-                }
+                    },
+                );
             } else if is("asop") {
                 on_off(&mut c.asop, "asop", &mut messages);
             } else if is("asop_fleet_list") {

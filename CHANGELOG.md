@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Offline multiplayer settings.** One invalid or public `multiplayer_allow` entry no longer removes working LAN or VPN entries. The Rust launcher says what it skipped and keeps the game off the public internet. A peer doesn't have to be online to start offline mode.
+- **Offline startup.** A live connection to a configured private VPN range no longer looks like public traffic. Unverified firewall or TCP evidence still prevents patching, as do outside-scope connections and failed anti-cheat or target-process checks. Not run in game.
+
 ## 0.8.0-rc.2 (release candidate, 2026-11-22)
 
 The second development pre-release of 0.8.0 for testers, published as a GitHub pre-release and not offered by the stable update channel. It fixes what the first tester report on 0.8.0-rc.1 found in the launcher window and adds two things to the launcher. The game DLLs and the plugins are built from the same sources as 0.8.0-rc.1, and the SDK pin is unchanged (`sdk-v2.4.1-rc.1`, game pack 0.8.1, game build 4.10.200.58746). Everything in the 0.8.0-rc.1 list below still applies. Not run in game.

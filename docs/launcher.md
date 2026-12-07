@@ -141,6 +141,7 @@ While you play, the helper makes three changes outside the game folder and undoe
 - If a step fails, the helper undoes what it already did and the game does not start.
 - After a crash the record stays. `status` lists it, `uninstall` undoes it (**Repair** in the window), and `play` offers to.
 - The firewall rules cut the game's network for the session. They hide nothing already on disk, such as logs or the renamed EAC file.
+- On the development line, a live connection to a configured private VPN range is not treated as public traffic. Unreadable firewall or TCP evidence still prevents offline patching, as do live outside-scope connections and failed anti-cheat or target-process checks. Multiplayer peers do not need to be reachable.
 
 ### Administrator rights
 
@@ -219,7 +220,7 @@ Each line is `key = value`. A line that starts with `#` is a comment. The launch
 | `asop` | `on` | `off` leaves the ship terminals, personal hangars, the hangar lift and ATC hails as the game has them offline ([Features](features.md#ship-terminals-hangars-and-atc)). |
 | `asop_fleet_list` | `ships` | The ship list the terminals show: `ships` (every ship in `data\ships.txt`) or `game` (the game's own; offline it is empty). |
 | `multiplayer` | `off` (shipped ini; `on` if the key is missing) | Only for the separate co-presence plugin, [sc-mp](features.md#multiplayer), which is not in this package. `on` changes two firewall rules (see `block_network` under [PC changes](#pc-changes)): the game's block rule leaves your local network open, and an inbound UDP allow rule is added for it. `off` adds neither, and the block rule covers every address. An `sc-offline.ini` you already have keeps its own value. |
-| `multiplayer_allow` | empty | Firewall exceptions besides your LAN, for a VPN: up to 8 IPv4 ranges separated by commas (Tailscale: `100.64.0.0/10`). Each whole range must lie within `10/8`, `127/8`, `169.254/16`, `172.16/12`, `192.168/16` or `100.64/10`; allow only your VPN's range. The launcher clears values that do not parse and warns. |
+| `multiplayer_allow` | empty | Firewall exceptions besides your LAN, for a VPN: up to 8 IPv4 ranges separated by commas (Tailscale: `100.64.0.0/10`). Each whole range must lie within `10/8`, `127/8`, `169.254/16`, `172.16/12`, `192.168/16` or `100.64/10`; use only the range your VPN needs. The development Rust launcher skips public or invalid entries individually and keeps valid ones. Skipped peers do not stop an isolated offline launch. |
 | `block_network` | `on` | Block `StarCitizen.exe`, the RSI Launcher and `CrashHandler.exe` in Windows Firewall while you play ([PC changes](#pc-changes)). |
 | `eac_hosts`, `eac_rename` | `on` | Add the EAC hosts line, and rename `EasyAntiCheat_EOS.exe`, while you play. |
 | `clean_logs` | `ask` | After the game closes: `ask` lists this session's logs and asks before deleting; `always` deletes without asking; `never` keeps them. |

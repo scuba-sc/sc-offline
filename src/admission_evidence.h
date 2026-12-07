@@ -429,13 +429,11 @@ inline bool RuleCounts(const FwRuleView& r, const FwSnapshot& snap, const std::w
 
 // Clear iff the firewall is on for every active profile and BOTH directions are covered for this exe.
 // Otherwise Unknown (never Present: this contract proves a block, it does not prove reachability).
-inline Tri OfficialNetwork(const FwSnapshot& snap, const std::wstring& exePath, FwDetail* detail = nullptr,
-                           const std::wstring& configuredAllow = {}) {
+inline Tri OfficialNetworkForAllow(const FwSnapshot& snap, const std::wstring& exePath, FwDetail* detail,
+                                   const std::vector<V4Range>& allowed) {
     FwDetail local;
     FwDetail& d = detail ? *detail : local;
     d = FwDetail{};
-    std::vector<V4Range> allowed;
-    if (!ParseConfiguredAllow(configuredAllow, allowed)) return Tri::Unknown;
     if (!snap.profilesOk || !snap.rulesOk || exePath.empty()) return Tri::Unknown;
     if ((snap.activeProfiles & kProfileMask) == 0 || (snap.activeProfiles & ~kProfileMask) != 0) return Tri::Unknown;
     if ((snap.enabledProfiles & snap.activeProfiles) != snap.activeProfiles) return Tri::Unknown;
@@ -456,19 +454,34 @@ inline Tri OfficialNetwork(const FwSnapshot& snap, const std::wstring& exePath, 
     return d.coveredIn && d.coveredOut ? Tri::Clear : Tri::Unknown;
 }
 
+inline Tri OfficialNetwork(const FwSnapshot& snap, const std::wstring& exePath, FwDetail* detail = nullptr,
+                           const std::wstring& configuredAllow = {}) {
+    std::vector<V4Range> allowed;
+    if (ParseConfiguredAllow(configuredAllow, allowed))
+        return OfficialNetworkForAllow(snap, exePath, detail, allowed);
+    if (detail) *detail = {};
+    return Tri::Unknown;
+}
+
 inline bool IsPrivateV4(uint32_t a) {
     return (a >> 24) == 10 || (a >> 24) == 127 || (a >> 16) == 0xA9FE || (a >> 20) == 0xAC1 || (a >> 16) == 0xC0A8;
 }
 
-inline bool RemoteIsPrivate(const TcpRow& r) {
+inline bool RemoteIsPrivate(const TcpRow& r, const std::vector<V4Range>& allowed) {
     auto be32 = [](const uint8_t* p) {
         return (static_cast<uint32_t>(p[0]) << 24) | (static_cast<uint32_t>(p[1]) << 16) |
                (static_cast<uint32_t>(p[2]) << 8) | p[3];
     };
-    if (!r.v6) return IsPrivateV4(be32(r.remote));
+    const auto allowedV4 = [&](uint32_t address) {
+        if (IsPrivateV4(address)) return true;
+        for (const V4Range& range : allowed)
+            if (range.first <= address && address <= range.last) return true;
+        return false;
+    };
+    if (!r.v6) return allowedV4(be32(r.remote));
     bool zeros10 = true;
     for (int i = 0; i < 10; ++i) zeros10 = zeros10 && r.remote[i] == 0;
-    if (zeros10 && r.remote[10] == 0xFF && r.remote[11] == 0xFF) return IsPrivateV4(be32(r.remote + 12));  // v4-mapped
+    if (zeros10 && r.remote[10] == 0xFF && r.remote[11] == 0xFF) return allowedV4(be32(r.remote + 12));
     bool zeros15 = true;
     for (int i = 0; i < 15; ++i) zeros15 = zeros15 && r.remote[i] == 0;
     if (zeros15 && r.remote[15] == 1) return true;                                // ::1
@@ -476,17 +489,18 @@ inline bool RemoteIsPrivate(const TcpRow& r) {
     return false;  // every other IPv6 remote, including :: and ULA, is treated as not private
 }
 
-// Clear (Offline) iff officialNetwork is Clear, the TCP table was read, and this process owns no live TCP
-// connection to a non-private remote. Present (Online) is positive evidence of such a connection. Anything
-// else is Unknown. UDP has no remote endpoint in the table; the firewall block is its backstop (design 2.3).
-inline Tri Session(const TcpSnapshot& tcp, Tri officialNetwork, uint32_t pid) {
-    if (!tcp.ok || pid == 0) return Tri::Unknown;
+// Any observed outside-scope live TCP connection is positive online evidence, even with a
+// partial snapshot. A complete TCP reading and firewall proof are required to admit.
+// UDP has no remote endpoint in the table; the firewall is its only proof.
+inline Tri Session(const TcpSnapshot& tcp, Tri officialNetwork, uint32_t pid,
+                   const std::vector<V4Range>& allowed = {}) {
+    if (pid == 0) return Tri::Unknown;
     for (const TcpRow& r : tcp.rows) {
         if (r.pid != pid) continue;
         if (r.state == kTcpListen || r.state == kTcpTimeWait || r.state == kTcpClosed) continue;
-        if (!RemoteIsPrivate(r)) return Tri::Present;
+        if (!RemoteIsPrivate(r, allowed)) return Tri::Present;
     }
-    return officialNetwork == Tri::Clear ? Tri::Clear : Tri::Unknown;
+    return tcp.ok && officialNetwork == Tri::Clear ? Tri::Clear : Tri::Unknown;
 }
 
 struct Evidence {
@@ -508,8 +522,14 @@ inline Evidence Decide(Tri antiCheat, Tri targetProcess, const FwSnapshot& fw, c
     Evidence e;
     e.antiCheat = antiCheat;
     e.targetProcess = targetProcess;
-    e.officialNetwork = OfficialNetwork(fw, exePath, detail, configuredAllow);
-    e.session = Session(tcp, e.officialNetwork, pid);
+    std::vector<V4Range> allowed;
+    if (ParseConfiguredAllow(configuredAllow, allowed)) {
+        e.officialNetwork = OfficialNetworkForAllow(fw, exePath, detail, allowed);
+    } else {
+        allowed.clear();
+        if (detail) *detail = {};
+    }
+    e.session = Session(tcp, e.officialNetwork, pid, allowed);
     return e;
 }
 

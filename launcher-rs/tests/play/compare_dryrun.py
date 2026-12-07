@@ -173,7 +173,9 @@ def play_inherited_diag_variable_is_removed(w):
 
 @scenario
 def play_multiplayer_allow_list(w):
-    w.ini("check_updates = off\nmultiplayer_allow = 192.168.1.0/24, 10.1.2.3\n")
+    # Use two valid entries: rejected-list behavior intentionally differs between launchers
+    # and is checked separately in the status and Rust config fixtures.
+    w.ini("check_updates = off\nmultiplayer_allow = 192.168.1.0/24, 10.1.2.3/32\n")
     return ["play", "--dry-run"], {}
 
 

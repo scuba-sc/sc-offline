@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PENDING_DOCS = {'SC_OFFLINE_RELOCATION', 'SC_OFFLINE_MULTIPLAYER_BIND', 'SC_OFFLINE_MULTIPLAYER_PEERS'}
 # The table row for the allow list must describe what the host does with it.
 ALLOW_ROW_WRONG = 'extra IPv4 ranges a session may use'
-ALLOW_ROW_PENDING = True
+ALLOW_ROW_PENDING = False
 
 
 def text(path):
