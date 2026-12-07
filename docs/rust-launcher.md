@@ -1,6 +1,6 @@
 # Rust launcher: reference for maintainers
 
-`sc-offline.exe` is the launcher of the 0.8.0 package. It is written in Rust and lives in `launcher-rs/`. The C++ launcher ships beside it as `sc-offline-classic.exe`, the fallback. The in-game host (`dinput8.dll`, hooks, Core host kit) stays C++. This page is for someone who will maintain or rebuild the launcher. Players read [launcher.md](launcher.md).
+`sc-offline.exe` is the Rust launcher introduced by the published 0.8.0 candidates and developed in `launcher-rs/`. Those downloads do not pick up changes to this source tree. The C++ launcher ships beside it as `sc-offline-classic.exe`, the fallback. The in-game host (`dinput8.dll`, hooks, Core host kit) stays C++. Players read [launcher.md](launcher.md).
 
 Evidence: every check below is source, build, synthetic or CI evidence, and none of it has been run in game. What the maintainer did run is in [status.md](status.md).
 
@@ -27,13 +27,16 @@ One Cargo workspace, `launcher-rs/`, members `crates/*`. Toolchain 1.99.0, targe
 | `scol-plugin-manager` | `plugins` commands: list, enable, disable, install from folder or zip, remove, settings, catalogue, update. Journaled changes. | `scol-pm.exe` |
 | `scol-redact` | Log redactor, a port of `launcher/redact.h`. Used by the crash report and the MCP server. | |
 | `scol-mcp` | The read-only MCP server behind `mcp`: four tools (`get_status`, `list_plugins`, `read_log`, `get_settings`). Own JSON code so replies match the C++ server byte for byte. | |
-| `scol-ui` | The window (eframe 0.37, egui 0.37, glow renderer). | `scol-ui.exe` (standalone self test and screenshots) |
+| `scol-ui` | The window (eframe 0.37, egui 0.37; wgpu, OpenGL as fallback). | `scol-ui.exe` (standalone self test and screenshots) |
 | `scol-cli` | Argument parsing, usage text, exit codes, dispatch. The only crate that turns on the `real` features of `scol-play` and `scol-pcchanges`. | `sc-offline.exe`, `scol.exe` (same code, kept for the parity scripts), `scol-hello.exe` |
 | `scol-menu` | The in-game menu. A DLL, not part of the launcher exe. See [rust-menu.md](rust-menu.md). | `sc_offline_menu.dll` |
+| `scol-render` | Which renderer draws a window, shared by `scol-ui` and `scol-menu`: wgpu first (Direct3D 12, then Vulkan, then the software adapter), OpenGL (glow) when wgpu cannot start. `SC_OFFLINE_RENDERER=wgpu` or `glow` forces one. | |
 
-How they stack: `scol-cli` calls everything. `scol-ui` calls `scol-install`, `scol-plugin-manager`, `scol-play`, `scol-update`, `scol-config` and `scol-catalogue`. `scol-mcp` uses `scol-install` and `scol-redact`. `scol-plugin-manager` and `scol-update` use `scol-catalogue`; `scol-catalogue` and `scol-install` use `scol-plugins`. Everything depends on `scol-contract`. `scol-menu` depends on none of them.
+How they stack: `scol-cli` calls everything. `scol-ui` calls `scol-install`, `scol-plugin-manager`, `scol-play`, `scol-update`, `scol-config` and `scol-catalogue`. `scol-mcp` uses `scol-install` and `scol-redact`. `scol-plugin-manager` and `scol-update` use `scol-catalogue`; `scol-catalogue` and `scol-install` use `scol-plugins`. Everything depends on `scol-contract`, except `scol-menu`, which uses only `scol-render`; `scol-ui` uses `scol-render` too.
 
 There is no separate product-config crate. The product values (catalogue URL, hosts, trust keys) are in `scol_contract::product`.
+
+At build time `scol-contract` reads the game-build facts, source SDK version (`sdk/VERSION`), and plugin API major/minor (`include/sco_api.h`) from the pinned `external/sco-core`, or from `SCO_CORE_DIR` in Cargo's environment. Home displays the source SDK label, not the development kit label or product version. A compatible plugin declares the same API major and a minor no newer than the host's. The build needs Python 3; set `PYTHON` to choose the interpreter. `tools/update_core.py` refreshes the tracked snapshots when changing the gitlink. See [SDK coordinates](sdk-candidate.md).
 
 Workspace facts that matter:
 
@@ -91,6 +94,8 @@ Events: `Local\sc-offline-stop-<pid>` (launcher to mod: run the exit work now) a
 
 Helper: when PC changes are wanted or left over, `play` starts itself again as `--helper play <Bin64> <pid> <event> <flags> [<allow>]`, elevated. The helper copies the mod in, applies the changes, signals the ready event, waits for the game to close, then undoes everything. The game starts with normal rights. Helper exit codes: 0 ok, 2 mod copy failed, 3 mod removal failed, 4 bad arguments, 5 PC change failed.
 
+The development Rust launcher and helper keep supported private/VPN entries in `multiplayer_allow` and skip public or invalid entries independently. They do not probe peer reachability. Admission still checks the firewall and TCP evidence and the independent anti-cheat and target conditions. See [PC changes](launcher.md#pc-changes).
+
 ### Which game DLL is installed
 
 The package carries two host DLLs built from the same sources. The decision and its end-to-end flow are in [rust-menu.md](rust-menu.md#how-the-new-menu-is-enabled).
@@ -138,16 +143,20 @@ The old C++ launcher and the Rust exe accept each other's `--self-test`, so an u
 
 ## Window
 
-`scol-ui` has five pages: Home (status, Play or Stop, Update, Repair banner), Output, Plugins (installed list, Settings per plugin, add from folder or zip, Catalogue tab), Capabilities and Settings (Repair, `clean_logs`, `language`, `menu`, `plugins`, `check_updates`, open the ini and its folder). English and Russian. Ctrl+1 to Ctrl+5 switch pages and F5 reads the status again. Text keys are generated into `src/locale_table.rs` by `crates/scol-ui/tools/gen_locale.py` from `launcher/locale_strings.h`, `locales/launcher/ru.ini` and `locale/extra_*.ini`; run it after any locale change. Fonts are read from the Windows font folder at run time (Segoe UI, then Arial, Tahoma, Calibri, Segoe symbols); none is embedded, and with none present the window exits with an error. The renderer is glow (OpenGL 3.3). It needs OpenGL 3.3 and has not been tried without a GPU driver. The CLI is the supported path under Wine. More detail: [scol-ui README](../launcher-rs/crates/scol-ui/README.md).
+`scol-ui` has five pages: Home (status, Play or Stop, Update, Repair banner), Output, Plugins (installed list, Settings per plugin, add from folder or zip, Catalogue tab), Capabilities and Settings (Repair, `clean_logs`, `language`, `menu`, `plugins`, `check_updates`, open the ini and its folder). English and Russian. Ctrl+1 to Ctrl+5 switch pages and F5 reads the status again. Text keys are generated into `src/locale_table.rs` by `crates/scol-ui/tools/gen_locale.py` from `launcher/locale_strings.h`, `locales/launcher/ru.ini` and `locale/extra_*.ini`; run it after any locale change. Fonts are read from the Windows font folder at run time (Segoe UI, then Arial, Tahoma, Calibri, Segoe symbols); none is embedded, and with none present the window exits with an error. Windows uses wgpu first, with OpenGL as a fallback if wgpu cannot start. The CLI is the supported path under Wine. More detail: [scol-ui README](../launcher-rs/crates/scol-ui/README.md).
 
 ## Build and test
 
 Windows, with cargo on `PATH` and the MSVC linker reachable. Use your own `CARGO_TARGET_DIR`.
 
+Before `cargo test`, [generate the C++ MCP replay vectors](../launcher-rs/tests/mcp-vectors/README.md)
+and set `SCOL_MCP_VECTORS` in the test shell.
+
 ```
 cd launcher-rs
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
+python tests/zip-corpus/generate.py
 cargo test --workspace --locked
 cargo deny check
 cargo build --release --workspace --locked
@@ -165,19 +174,19 @@ Parity and proof scripts. All use scratch folders under `SCOL_SCRATCH` (else the
 | `cargo run -p scol-ui --features fixtures -- --ui-self-test` | every page builds in both languages and the page actions write the right files |
 | `SCOL_CPP_UPDATE_EXE=<C++ build with -DSCO_UPDATE_TEST> cargo test -p scol-update --features test-hooks` | the old updater and the new exe accept each other |
 | `python tests/plugins/creative-proof.py ...`, `python tests/plugins/settings_proof.py` | the plugin chain with the real creative plugin; settings read and written by a second SQLite implementation |
-| `python tests/zip-corpus/generate.py --check`, `run_python.py` | the zip corpus is current; the Python tool agrees |
+| [Plugin ZIP corpus](../launcher-rs/tests/zip-corpus/README.md) | two generations produce the same files and bytes; the pinned SDK Python tool agrees with the tracked verdicts |
 | `python tools/check_launcher_mcp.py --exe <exe>` | the MCP stdio session |
 | `CORE=<core checkout> OUT=<scratch> bash tests/menu/run.sh` | the menu host tests ([rust-menu.md](rust-menu.md#build-and-test)) |
 
-The golden files under `tests/golden/` are written from the real C++ code by `tools/launcher-contract`; `python tools/check_launcher_contract.py` checks them. The MCP vectors in `tests/mcp-vectors/` are written by `tools/launcher-mcp`.
+The golden files under `tests/golden/` are written from the real C++ code by `tools/launcher-contract`; `python tools/check_launcher_contract.py` checks them.
 
-CI job `rust-launcher` (`.github/workflows/build.yml`) runs the cargo checks, the status, dry-run and install parity, the stand-in run, the window self test, the MCP session, the version check and the CRT import check, and uploads the launcher and menu for the release job. The update contract against a C++ build, the creative proof, the Python zip corpus run and the menu host run by hand. [build.md](build.md) lists the CI jobs.
+CI job `rust-launcher` (`.github/workflows/build.yml`) checks the generated launcher facts, ZIP corpus determinism, C++ MCP replay vectors, parity, the stand-in and window self-tests, launcher version and MCP, the byte-for-byte C++ contract, imports and dependency notices. It builds and tests the workspace before uploading the release artifacts. The C++ update contract, Creative plugin proof and menu-host proof also have manual runs. [Build](build.md#ci) lists the CI jobs.
 
 `tools/package_release.py` builds the package folder and zip: `sc-offline.exe`, `sc-offline-classic.exe`, `sc_offline_menu.dll`, `dinput8.dll` (and `dinput8-rust-menu.dll`), `sc-offline.ini`, `sc-offline.sh`, documents, `data/`, plugins and `manifest.json`.
 
 ## What is built
 
-Everything in the crate table is built. The release build gives `sc-offline.exe` (about 7.4 MB), `sc_offline_menu.dll`, `scol-pm.exe`, `scol.exe` and `scol-ui.exe`. Specifics:
+Everything in the crate table is built. The release build produces `sc-offline.exe`, `sc_offline_menu.dll`, `scol-pm.exe`, `scol.exe` and `scol-ui.exe`. Specifics:
 
 - `status`, `help`, `mcp`: text and exit codes match the C++ launcher in the parity scenarios. The MCP session passes `tools/check_launcher_mcp.py`.
 - `play`, `install`, `uninstall`: the whole C++ flow. Dry-run output and install trees match. A real helper process and named events work against a stand-in game.
@@ -209,16 +218,15 @@ Dated records are in [decisions.md](decisions.md). The ones that shape this code
 - The contract between launcher and game does not change. The new launcher reads the old ini, data files and `pc-changes.txt`, and updates 0.7.x in place. Manifest format 1, tag equals `SCO_VERSION`.
 - PC changes are copied exactly and never widened. The maintainer reviews `scol-pcchanges` before it replaces the C++ code in a release. The docs never say the launcher leaves anti-cheat alone.
 - One binary with a hidden `--helper` mode, not a separate helper exe.
-- WinHTTP for network, no rustls or ring. egui with the glow backend: 3.4 MB against 6.4 MB for wgpu and 105 against 162 crates in the spike. Fonts come from Windows, none are bundled.
+- WinHTTP for network, no rustls or ring. Fonts come from Windows; none are bundled.
+- `scol-render` tries wgpu on Direct3D 12, Vulkan and the software adapter before falling back to OpenGL (glow). In the Windows qualification, OpenGL created a context but displayed a blank window; both hardware wgpu backends presented frames.
 - Catalogue: signed index, first-party and reviewed entries only, everything lands disabled, local plugins always allowed. Only the launcher process uses the network, and only on a user action. `status` makes no request.
 - The five capability switches are on by default and visible; `exp_entities_diag` is off. Names of the launchers: Rust is `sc-offline.exe`, C++ is `sc-offline-classic.exe` and can undo PC changes from the same record.
 - Two game DLLs, chosen by the launcher from `menu`. See above.
-- The spike that chose glow is kept as a historical record: `launcher-rs/spike/egui-launcher/REPORT.md`.
 
 ## Open work
 
 - Production catalogue key, a published index, and the sc-plugins build and signing job.
-- Test glow on a machine with no GPU driver; add a software fallback or document that the window needs one.
 - Run the PC-change checks by hand on a throwaway PC: a UNC or `\\?\` game path, and play then close with every rule, hosts line and `.bak` gone afterwards.
 - A fix for the shared install limit: when the `dinput8.dll` copy fails after a fresh `default_1.xml` was copied, install does not roll back. Both launchers share this. The maintainer decides; it must change in both.
 - Maintainer in-game runs of everything under "Not run in game".

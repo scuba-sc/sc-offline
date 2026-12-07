@@ -1,10 +1,26 @@
 # SDK coordinates
 
-Which sco-core SDK sc-offline builds against, and how to check an archive before you use it. Keep three identities apart: the Core source the host builds from (the `external/sco-core` gitlink), the SDK archive plugin proofs use, and the game. Hash and version labels do not replace each other.
+## Current source and SDK identity
 
-## Published SDK 2.4.1 release candidate 1
+The sc-offline commit records one Core revision, the `external/sco-core` gitlink. Its submodule configuration says `branch = main`, but `git submodule update --init` and normal CI still use the recorded commit. `python tools/update_core.py [--rev <ref>]` moves that pin and regenerates the launcher facts; see [Build](build.md#get-the-source).
 
-sc-offline 0.8.0-rc.2 is built for sco-core SDK **2.4.1** release candidate 1 (the same SDK candidate as 0.8.0-rc.1), game pack **0.8.1**, plugin ABI **1.1**, game build **4.10.200.58746**. Tag [`sdk-v2.4.1-rc.1`](https://github.com/scuba-sc/sco-core/releases/tag/sdk-v2.4.1-rc.1), published as a GitHub pre-release. Core source commit `ef4061b123a1f0b4f449e6c0257078d7348520e3`. The `external/sco-core` gitlink and every SDK pin in this repository name that tag and commit.
+The host builds from full Core source at the gitlink or an explicit `SCO_CORE_DIR` override. Standalone plugins use only the extracted public `legacy` kit built from that source. `sdk/VERSION` identifies the Core source SDK; `sdk/DEVELOPMENT_VERSION` names the development kit built with `--development`. Neither version label identifies the Core commit, plugin ABI, game pack or game build. Record those separately along with a kit digest when reporting proof results. See [SDK workflows](sdk-workflows.md) for both local kit builds and isolated proofs.
+
+| Development coordinate | Current value | Source |
+|---|---|---|
+| Core source SDK shown by the launcher | `2.5.0` | `external/sco-core/sdk/VERSION` |
+| Public development kit | `2.5.0-dev.1` | `external/sco-core/sdk/DEVELOPMENT_VERSION` |
+| Core candidate target (not published) | `sdk-v2.5.0-rc.1` | `external/sco-core/sdk/CANDIDATE_TAG` |
+| Existing host plugin API | `1.1` | Core `include/sco_api.h` |
+| Star Citizen game pack / verified static game build | `0.8.1` / `4.10.200.58746` | Selected Core game pack and build metadata |
+
+Use the files at the selected Core revision if they differ from this table. The SDK 2.5.0 label does not require an API 2 host. A plugin can target an older API 1.x minor with `SCO_PLUGIN_TARGET_API_MINOR` or the scaffold option `--target-api`; guard newer calls by table extent. Core's separate Platform 3.0 work uses ABI 2 and does not change the ABI of this host.
+
+The [stable sc-offline download](https://github.com/scuba-sc/sc-offline/releases/latest) is **v0.7.7**. **v0.8.0-rc.1** and **v0.8.0-rc.2** are published pre-releases. The latest full Core SDK is **sdk-v2.4.0** and **sdk-v2.4.1-rc.1** is a published pre-release. None of those tags publishes this development line or gives it in-game acceptance.
+
+## Published SDK 2.4.1 release candidate 1 (history)
+
+The earlier sc-offline 0.8.0-rc.1 and 0.8.0-rc.2 releases used sco-core SDK **2.4.1** release candidate 1, game pack **0.8.1**, plugin ABI **1.1**, game build **4.10.200.58746**. Tag [`sdk-v2.4.1-rc.1`](https://github.com/scuba-sc/sco-core/releases/tag/sdk-v2.4.1-rc.1) was published as a GitHub pre-release from Core source `ef4061b123a1f0b4f449e6c0257078d7348520e3`.
 
 | Profile | Archive | SHA-256 |
 |---|---|---|
@@ -14,11 +30,11 @@ sc-offline 0.8.0-rc.2 is built for sco-core SDK **2.4.1** release candidate 1 (t
 | Star Citizen game overlay | `sco-sdk-game-sc-0.8.1.zip` | `aeb4ca1cd72a1aae77c4abf66edf8e41d03b2376e43ea7bf6959576caacb4704` |
 | Star Citizen host source | `sco-sdk-host-source-sc-2.4.1.zip` | `80792d67bb5b94ab747aad0b9ca519816f5df96fed5a9afed6cec55d75e2eecc` |
 
-This is a release candidate. The final `sdk-v2.4.1` will move every pin again, and its archives will have other hashes. Nothing built from these archives has been run in game; see [status.md](status.md).
+These coordinates identify the published candidate assets, not current build prerequisites. Nothing built from those archives has been run in game; see [status.md](status.md).
 
 ## Local development archive (record only)
 
-This section records what the local test builds used before the candidate was published. It is not what 0.8.0-rc.1 pins. The archives below were never published.
+This section records what the local test builds used before the candidate was published. These archives were never published.
 
 The consumer proofs ran against the final local, unpublished SDK 2.4.1 archive (`--candidate`, profile `legacy`):
 
@@ -55,11 +71,7 @@ The five archives were checked against the release's `SHA256SUMS` and `release.j
 | Star Citizen game overlay | `sco-sdk-game-sc-0.8.0.zip` | `a5881e321bb456a3a17894413a07ece9ce6d3787bd6d1ad7dcc34fc288951f6b` | 203 |
 | Star Citizen host source | `sco-sdk-host-source-sc-2.4.0.zip` | `a0aaaba07e3d4eb0d8c264912cd6f2ab23f0d237a99fa07816005790a76efc4c` | 986 |
 
-The 2.4.0 archives are history. The external plugin jobs in CI now use the combined 2.4.1 release candidate 1 archive, not the host pin. The host builds from its gitlink or from an explicit matching host-source kit (`-DSCO_HOST_SOURCE_DIR`, see [host composition](host-composition.md)).
-
-## Check an archive
-
-Proof scripts such as `tools/check_inspector_sdk.py` verify the archive's SHA-256 against a checksum list, extract it into a fresh folder, check the extracted inventory, and build the module against only the extracted `include/`. To use an unpublished archive, pass the explicit options listed in [SDK workflows](sdk-workflows.md). These checks bind an identity to the archive's contents. They do not verify source rights or release authority.
+The 2.4.0 archives are historical evidence, not inputs to current CI.
 
 ## Release profile composition
 
@@ -89,6 +101,6 @@ The items and outfits pack is left out by default. To include it, pass `--lists-
 
 The parent must exist, must not be a redirect, and must be separate from the source, artifact and list paths. Nothing else may change these paths while the tool runs. The path checks do not stop a hostile replacement of the parent on Windows, and the tool cannot find every installed game or launcher folder, so check the parent yourself. The tool never writes into an installation. This is a fresh inspection tree, not an upgrade.
 
-## Loadout consumer proofs
+## Historical Loadout consumer proofs
 
 The Loadout consumer ran six synthetic CTest cases against a development `legacy` archive, and a content-host check ran 1 of 1 against a clean Core source, using `tools/test_loadout_content_host.ps1`. Both are synthetic. Gear equip has been run in game; nothing else about Loadout has. Neither check shows full outfit or provider parity.

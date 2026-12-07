@@ -1,6 +1,6 @@
-# Build plugins against the published SDK: inspector and NPC
+# Build plugins against a source-built SDK: inspector and NPC
 
-This page walks through building, checking and installing two plugins, `inspector` and `npc`, from their sources in `plugins/`, using only a verified SDK archive. Use it as a pattern for your own plugin. Every check here uses synthetic or absent providers, so none of it has been run in game; see [status.md](status.md).
+This page walks through building, checking and installing `inspector` and `npc` from their sources in `plugins/`, using only the public headers in a development SDK kit built from Core source. Use it as a pattern for your own plugin. These checks use synthetic or absent providers; see [status.md](status.md) for in-game evidence.
 
 For plugins of your own with distinct IDs, copy the [SDK and MCP tutorial sources](../examples/sdk-mcp/README.md) instead. They supply `tutorial_npc` and `tutorial_inspector`.
 
@@ -14,23 +14,20 @@ The host registers no built-in features. The release stages 12 external plugin f
 
 ## Which SDK
 
-Use the published SDK 2.4.1 release candidate 1: tag `sdk-v2.4.1-rc.1`, combined archive `sco-sdk-2.4.1.zip`, checked against the release's `SHA256SUMS`. SDK 2.4.1, plugin ABI 1.1 and game pack 0.8.1 are different version numbers. The release binds the archive to Core source `ef4061b123a1f0b4f449e6c0257078d7348520e3`. [SDK coordinates](sdk-candidate.md) lists every archive hash.
+Use the Core source selected by the `external/sco-core` gitlink unless you deliberately choose another checkout. Build the public `legacy` kit from that same source. The host builds from full Core source; standalone plugins only get the extracted kit's `include/`. Neither needs a published SDK tag or asset. See [SDK coordinates](sdk-candidate.md) for the distinction between the source version, kit version, ABI and game pack.
 
-The host itself builds from the Core at the `external/sco-core` gitlink, the commit of the tag `sdk-v2.4.1-rc.1` (`ef4061b123a1f0b4f449e6c0257078d7348520e3`), the same source the 2.4.1 release candidate archives were built from. The 2.4.0 archive and its checks do not certify that pairing.
+The kit reports the host API separately from its package version. To target an older API 1.x host, set `SCO_PLUGIN_TARGET_API_MINOR` before `SCO_PLUGIN`, or pass `--target-api 1.N` to the kit's `tools/sco-new-plugin.py` with the required minor. Guard any calls introduced after that minor with a table size check. The loader still refuses a plugin that declares a newer minor than the host supports.
 
-To prove a plugin against an unpublished development archive, pass these options to the proof script. The published defaults do not change.
+### Isolated consumer proofs
 
-| Option | Meaning |
-| --- | --- |
-| `--candidate` | Allow an unpublished archive |
-| `--sdk-version` | The version label |
-| `--sdk-sha256`, `--archive-sha256` | Both must match the archive bytes and the checksum list |
-| `--sdk-source` | The full Core commit |
-| `--sdk-profile legacy` | The archive profile |
+From the sc-offline root with the pinned submodules initialized, use Git Bash (including on Windows) or a POSIX shell. Set `ASSETS` and `PROOF_WORK` to two new absolute directories outside both source trees:
 
-Most proof scripts accept them: inspector, npc, loadout, creative, discord, crew, mining, spawn, build, contracts, teleport and quantum. The script checks the extracted inventory, the compatibility profile, the component source commits, and the catalogue, guide and workflow source identities before it uses the archive. These checks tie the archive you give to its contents. They do not check source rights or grant release authority. `plugins/CMakeLists.txt` also checks the inspector's contract headers at configure time.
+```sh
+bash tools/ci-dev-sdk-preflight.sh "$PWD/external/sco-core" "$ASSETS"
+python tools/ci-dev-sdk-proofs.py "$ASSETS" "$PROOF_WORK" --core "$PWD/external/sco-core" --feature inspector
+```
 
-The Windows proofs for inspector, npc, build, teleport and quantum take `--generator` for a local toolchain, for example `--generator "Visual Studio 17 2022"`. The default is Visual Studio 18 2026, as in CI. Teleport and quantum accept Visual Studio generators only (2019, 2022 or 2026), because their Windows dependency traces need MSBuild. POSIX proofs use Unix Makefiles. The generator changes the toolchain, never the SDK identity or the dependency rules.
+Omit `--feature` for the player-plugin fleet, or supply one or more plugin IDs. To check either optional bridge, name `titanlink` or `voxel_bridge` explicitly. To check a different Core, pass the same checkout to preflight and `--core`; without `--core`, the proof runner uses `SCO_CORE_DIR` from the environment or the pinned submodule. Normal CI uses the committed gitlink, not Core `main` or an override. The preflight builds the `legacy` kit twice from clean source, compares the archives, audits the kit and records archive and source identities. The proof runner consumes that output, not a release download. Use fresh work directories for each run.
 
 ## Worked tutorial: standalone native inspector
 
@@ -38,31 +35,33 @@ The copyable source is `plugins/inspector/`. `inspector.cpp` and `inspector.h` d
 
 You need CMake 3.20 or newer, Python 3 and a C and C++20 compiler. The game DLL needs Windows x64 with MSVC. On macOS and Linux the result is a development artifact only.
 
-### 1. Get and verify the SDK
+### 1. Build and extract the development SDK
 
-Download `sco-sdk-2.4.1.zip` and `SHA256SUMS` from the [2.4.1 release](https://github.com/scuba-sc/sco-core/releases/tag/sdk-v2.4.1-rc.1). The archive's SHA-256 is `7d17e8671a45129a74b129b4620899ba999d7be783785baa69a8e985a43cb0fd`. Use an empty work folder. In a Developer PowerShell:
+In a Developer PowerShell at the sc-offline root, choose a new absolute work folder outside the product checkout and the selected clean Core checkout. Set `$Core` to your explicit checkout instead if you use one:
 
 ```powershell
-$Work = Join-Path $PWD "inspector-dev"
+$SOURCE = $PWD.Path
+git -C $SOURCE submodule update --init
+if ($LASTEXITCODE -ne 0) { throw "Submodule initialization failed" }
+$Core = Join-Path $SOURCE "external/sco-core"
+$Work = Join-Path ([IO.Path]::GetTempPath()) ("inspector-dev-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $Work -ErrorAction Stop | Out-Null
-Set-Location $Work
-$Release = "https://github.com/scuba-sc/sco-core/releases/download/sdk-v2.4.1-rc.1"
-Invoke-WebRequest "$Release/sco-sdk-2.4.1.zip" -OutFile "sco-sdk-2.4.1.zip"
-Invoke-WebRequest "$Release/SHA256SUMS" -OutFile "SHA256SUMS"
-python -c "import hashlib,pathlib; p=pathlib.Path('sco-sdk-2.4.1.zip'); rows=[l.split() for l in pathlib.Path('SHA256SUMS').read_text().splitlines() if l.strip()]; hashes=[r[0] for r in rows if r[1].lstrip('*')==p.name]; assert len(hashes)==1 and hashlib.sha256(p.read_bytes()).hexdigest()==hashes[0], 'SDK archive checksum mismatch'"
-if ($LASTEXITCODE -ne 0) { throw "Do not extract an unverified SDK" }
-python -m zipfile -e sco-sdk-2.4.1.zip sdk
-$SDK = Join-Path $Work "sdk/sco-sdk-2.4.1"
+$Assets = Join-Path $Work "assets"
+$Version = (Get-Content (Join-Path $Core "sdk/DEVELOPMENT_VERSION") -Raw).Trim()
+python "$Core/sdk/package.py" --development --profile legacy --out "$Assets"
+if ($LASTEXITCODE -ne 0) { throw "SDK packaging failed" }
+python -m zipfile -e "$Assets/sco-sdk-$Version.zip" "$Work/sdk"
+if ($LASTEXITCODE -ne 0) { throw "SDK extraction failed" }
+$SDK = Join-Path $Work "sdk/sco-sdk-$Version"
 ```
 
-Check `VERSIONS.txt` and `COMPATIBILITY.json` in the archive: SDK 2.4.1, plugin ABI 1.1, game pack 0.8.1. The archive root `sco-sdk-2.4.1/` holds `include/`, `CMakeLists.txt` and `tools/sco-plugin-check.c`. A matching hash identifies the file you downloaded. It is not a trust guarantee. Do not replace `include/` with `external/sco-core/include`, and do not repackage the SDK yourself.
+The kit root holds `include/`, `CMakeLists.txt`, `tools/sco-plugin-check.c` and the kit's `SHA256SUMS` inventory. Keep the extracted tree intact. Read its `VERSIONS.txt` and `COMPATIBILITY.json` for provenance and compatibility. The archive name uses `sdk/DEVELOPMENT_VERSION`, not the source SDK version in `sdk/VERSION`. Do not point `SCO_SDK_INCLUDE_DIR` at the Core checkout or pass archive metadata as CMake settings.
 
 ### 2. Build and check in isolation
 
-Set `$SOURCE` to your sc-offline checkout. The plugin and the checker are separate builds, and their output goes outside the checkout.
+The plugin and the checker are separate builds. Keep their output under the external work folder.
 
 ```powershell
-$SOURCE = "C:/src/sc-offline"
 $PluginBuild = Join-Path $Work "plugin-build"
 $CheckerBuild = Join-Path $Work "checker-build"
 cmake -S "$SOURCE/plugins" -B "$PluginBuild" -A x64 -DSCO_SDK_INCLUDE_DIR="$SDK/include" -DSCO_WORKFLOW_TESTS=ON
@@ -75,7 +74,7 @@ ctest --test-dir "$PluginBuild" -C Release -R '^inspector-module-workflow$' --ou
 
 Stop on any failing command. Do not install a failed build. The checker is built from the archive's own tool, not from host source. Its default fixture offers no capabilities and no game services, so `inspector.read` must return bounded unavailable or unknown readings and change nothing. A passing checker means its checks passed. It does not mean health or positions came from a game. The named module test loads the real module against synthetic public providers, including good reads, truncated or null methods, missing services or player, and an unknown maximum health.
 
-On macOS or Linux, after the same download and hash check:
+On macOS or Linux, after building with the same packaging command and extracting into a folder outside both source trees:
 
 ```sh
 set -eu
@@ -119,7 +118,7 @@ Record the game build, host and plugin versions, and the checks you ran in [stat
 
 The sources are `plugins/npc/{npc.cpp,npc.h,external.cpp,plugin.ini}`. The manifest is `id = npc`, `version = 1.1.0`, `api = 1.1`, `kind = native`, `entry = npc.dll`. No required capability blocks loading. Each command reports the services it lacks.
 
-Follow inspector step 1 in a fresh `npc-dev` folder with the same archive. With `$Work`, `$SDK` and `$SOURCE` set, in a Developer PowerShell:
+Follow inspector step 1 in a fresh `npc-dev` folder from the same Core source. With `$Work`, `$SDK` and `$SOURCE` set, in a Developer PowerShell:
 
 ```powershell
 $PluginBuild = Join-Path $Work "plugin-build"
@@ -171,8 +170,6 @@ Unload requests removal of the remaining owned IDs once, then forgets local stat
 
 ## What CI runs
 
-CI runs `tools/check_npc_sdk.py` and `tools/check_inspector_sdk.py`, each with `--archive <published.zip> --sums <release-SHA256SUMS> --work <new-folder-outside-the-checkout>`. They verify the archive and extracted checksums, copy the plugin and test sources into an isolated root, build and install the module and the published checker, run only the named module workflow, and call `npc.observe` or `inspector.read` with services absent. Compiler dependency traces check the exact published header destinations, including system-marked includes. MSVC traces include the evaluated toolchain include path. On POSIX, negative controls reject private host and product headers, unresolved private symbols and transitive foreign headers. Strict Mach-O and ELF links reject private symbols, and Windows links enforce this normally. The install folder holds only the manifest and the native module, with no `disabled` marker and no example or test files.
-
-On Windows the player-plugin checkers also take `--generator`, `--toolset` and `--try-compile-config`. A local Visual Studio 2022 proof can use `--generator "Visual Studio 17 2022" --toolset "v143,host=x64" --try-compile-config Release`. The toolset and try-compile option apply to both the plugin and the SDK checker configurations. Build, test and install still use Release. The TitanLink proof keeps its published SDK pin.
+Pinned CI builds a development kit from `external/sco-core` and runs the isolated consumer proofs from the current run's kit. The inspector and NPC proofs verify archive identity and inventory, copy the plugin and test sources into an isolated root, build and install the module and kit checker, and invoke `inspector.read` or `npc.observe` with services absent. Compiler dependency traces check the exact kit header destinations, including system-marked includes. MSVC traces include the evaluated toolchain include path. POSIX negative controls check for private and transitive foreign headers and unresolved private symbols; strict Mach-O and ELF links reject private symbols. The install folders hold only the manifests and modules, with no `disabled` marker or example or test files.
 
 The NPC cases cover the exported entry points and real dynamic loading, truncated or null methods, absent capabilities, provider or player, delayed visibility, foreign IDs, removal before streaming, invalid pose, partial batches, bounded capacity, high-bit IDs, failed registration and repeated unload. The inspector cases cover good reads and explicit unavailable or unknown fields. None of this uses a game provider, Windows rendering, real-host fault containment or gameplay. Native faults need a restart, and a passing synthetic check does not show safe reload, recovery or game support.
