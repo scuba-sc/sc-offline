@@ -497,11 +497,11 @@ def status_ini_messages(c):
     c.here("sc-offline.ini",
            b"\xef\xbb\xbf# comment\nplugins = maybe\nno equals here\nnot_a_key = 1\nlanguage = fr\n"
            b"exp_audio_native = sometimes\nasop_fleet_list = both\nupdate_channel = nightly\n"
-           b"clean_logs = sometimes\nmining = on\nmultiplayer_allow = 8.8.8.8/24\n"
+           b"clean_logs = sometimes\nmining = on\nmultiplayer_allow = 192.168.1.0/24, 10.1.2.3\n"
            b"boot_map = PU\nchannel =\n\n")
     c.warning_pair = (
         "[!] sc-offline.ini line 11: multiplayer_allow must be up to 8 private IPv4 ranges like 100.64.0.0/10; ignored",
-        "[!] sc-offline.ini line 11: skipped multiplayer_allow entry 1: "
+        "[!] sc-offline.ini line 11: skipped multiplayer_allow entry 2: "
         "expected a private or VPN IPv4 range such as 100.64.0.0/10",
     )
     return ["status", "--game", win(c.sc)], ["sc-offline.ini line 3: expected key = value", "unknown key 'not_a_key'"], 0
