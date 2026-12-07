@@ -24,9 +24,14 @@ internet play, the project owner selected **route B** for design and lab
 qualification: a separate multiplayer program handles the authenticated,
 encrypted outside-game connection after explicit Join. The game sandbox and
 Rule 11 stay unchanged. Direct public game-process access (option A) stays
-deferred. No public service or wider playtest is authorized. Before proposing
-wider playtests, the lab must measure join and reconnect, tail latency, jitter,
-and queue/drop behavior under latency, loss and slow peers.
+deferred. No public service or wider playtest is authorized.
+
+Route B should be straightforward to install and join, reconnect reliably, and
+explain failures clearly. It must behave well with loss, latency and slow peers.
+KCD:MP is a benchmark for player experience and polish only, never a source.
+Before proposing wider playtests, the lab must measure join and reconnect, tail
+latency, jitter, and queue/drop behavior under those conditions. See the
+[multiplayer roadmap draft](https://github.com/scuba-sc/sc-mp/pull/34).
 
 A missing or failed multiplayer component will not block offline mode. No
 connection to CIG servers, anti-cheat bypass, telemetry or account tampering is
