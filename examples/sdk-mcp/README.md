@@ -14,7 +14,7 @@ The copy goes to `owned-source/plugins/{tutorial_npc,tutorial_inspector}/`: edit
 
 ## Checking the earlier snapshot
 
-`check_rc2_mcp.py` reproduces the check against the 2026-10-28 SDK snapshot (source `844e136...`). The validation receipt moved to private evidence storage. Do not run the script against the 2.4.0 archive, whose source is `6106fa...`. No MCP transcript against 2.4.0 is recorded here. Use the upstream tutorial for current discovery steps.
+`check_rc2_mcp.py` reproduces the check against the 2026-10-28 SDK snapshot (source `844e136...`). The validation receipt is kept outside this repository. Do not run the script against the 2.4.0 archive, whose source is `6106fa...`. No MCP transcript against 2.4.0 is recorded here. Use the upstream tutorial for current discovery steps.
 
 ```sh
 python3 examples/sdk-mcp/check_rc2_mcp.py --sdk /absolute/path/rc2/extracted/sco-sdk-2.4.0   --transcript /absolute/new/path/rc2-mcp-transcript.jsonl   --scaffold /absolute/new/path/rc2_probe
