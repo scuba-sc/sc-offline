@@ -446,22 +446,32 @@ static sco::game::host::Session ToSession(Tri t) {
 static const char* CheckName(Tri t) { return t == Tri::Clear ? "Clear" : t == Tri::Present ? "Present" : "Unknown"; }
 static const char* SessionName(Tri t) { return t == Tri::Clear ? "Offline" : t == Tri::Present ? "Online" : "Unknown"; }
 
-// One line per change of the evidence tuple, never per call.
+// Log changed proof, not changed timing or unrelated rule totals on retries.
 static void LogEvidenceIfChanged(const admission::Evidence& ev) {
     static std::mutex lock;
     static bool logged = false;
     static admission::Evidence last;
+    static ProbeDetail lastDetail;
     std::lock_guard<std::mutex> guard(lock);
-    if (logged && last.session == ev.session && last.officialNetwork == ev.officialNetwork &&
-        last.antiCheat == ev.antiCheat && last.targetProcess == ev.targetProcess)
-        return;
-    logged = true;
-    last = ev;
     ProbeDetail d;
     {
         std::lock_guard<std::mutex> detail(g_probeDetailLock);
         d = g_probeDetail;
     }
+    const auto& fw = d.firewall;
+    const auto& lastFw = lastDetail.firewall;
+    if (logged && last.session == ev.session && last.officialNetwork == ev.officialNetwork &&
+        last.antiCheat == ev.antiCheat && last.targetProcess == ev.targetProcess &&
+        d.profiles == lastDetail.profiles && d.enabledProfiles == lastDetail.enabledProfiles &&
+        fw.countingIn == lastFw.countingIn && fw.countingOut == lastFw.countingOut &&
+        fw.coveredIn == lastFw.coveredIn && fw.coveredOut == lastFw.coveredOut &&
+        d.exeOk == lastDetail.exeOk && d.fwHr == lastDetail.fwHr && d.tcpError == lastDetail.tcpError &&
+        (!d.fwHr || std::strcmp(d.fwStage, lastDetail.fwStage) == 0) &&
+        (!d.tcpError || std::strcmp(d.tcpStage, lastDetail.tcpStage) == 0))
+        return;
+    logged = true;
+    last = ev;
+    lastDetail = d;
     char failure[192] = "";
     int used = 0;
     if (d.fwHr && used >= 0 && used < static_cast<int>(sizeof(failure)))
