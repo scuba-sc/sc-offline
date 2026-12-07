@@ -316,16 +316,9 @@ pub fn apply_pc_changes(
             crash_handler_exe(sys, &bin),
         ];
         let (ranges, allow_text) = if w.lan {
-            match parse_allow_list(&w.allow) {
-                Some(parsed) => parsed,
-                None => {
-                    say!(
-                        out,
-                        "[!] multiplayer_allow ignored (not a list of IPv4 ranges)\n"
-                    );
-                    (Vec::new(), String::new())
-                }
-            }
+            parse_allow_list(&w.allow, |entry, reason| {
+                say!(out, "[!] skipped multiplayer_allow entry {entry}: {}\n", reason.message());
+            })
         } else {
             (Vec::new(), String::new())
         };

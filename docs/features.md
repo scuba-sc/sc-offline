@@ -179,6 +179,14 @@ The **Creative** tab holds all of these controls; the Player and Vehicles pages 
 
 Multiplayer is not in this package. It is a separate project, [sc-mp](https://github.com/scuba-sc/sc-mp), and it has its own steps. `multiplayer = off` in the shipped `sc-offline.ini`, so the launcher adds no firewall rule for it ([PC changes](launcher.md#pc-changes)). If you add the sc-mp plugin, set `multiplayer = on`.
 
+On the development line, use a private VPN address to play with someone outside
+your LAN. If your VPN needs a firewall exception, enter its range in
+`multiplayer_allow` (for example `100.64.0.0/10` for Tailscale). The Rust
+launcher skips public or invalid entries without clearing valid entries or
+refusing an isolated local launch. It does not check whether peers are online.
+A relay reached over your VPN has its own address policy. See the
+[launcher settings](launcher.md#sc-offlineini) and [sc-mp's separate setup](https://github.com/scuba-sc/sc-mp).
+
 ## Bridges (optional)
 
 Two plugins link the game to another game on the same PC through sco-core's `sco.ipc` (local shared memory for your Windows user, nothing over the network): **TitanLink** (`titanlink`: Titanfall 2 through Northstar, F9 starts pilot mode, the **Titanfall** tab) and the **voxel bridge** (`voxel_bridge`: a Minecraft-style voxel game whose solid blocks become crates, Ctrl+F9, the **Voxel** tab). They are **not in the release**. Build them separately from `plugins/titanlink` and `plugins/voxel_bridge`; the old `SCO_BRIDGE_TITANLINK` and `SCO_BRIDGE_VOXEL` host options are retired and fail configuration. A bridge does nothing until you open it, and each needs its other half in the other game, which this repository does not ship. See [bridges.md](bridges.md).

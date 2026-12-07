@@ -207,7 +207,6 @@ void FillFirewall(const std::wstring& exePath, FwSnapshot& out) {
 
 void FailTcp(TcpSnapshot& out, ULONG err, const char* stage) {
     out.ok = false;
-    out.rows.clear();
     if (out.error == 0) {
         out.error = static_cast<long>(err);
         out.stage = stage;
@@ -301,8 +300,9 @@ void ProbeTcpTable(TcpSnapshot& out) noexcept {
     try {
         out = TcpSnapshot{};
         out.stage = "GetExtendedTcpTable";
-        out.ok = ReadTcpFamily(AF_INET, out) && ReadTcpFamily(AF_INET6, out);
-        if (!out.ok) out.rows.clear();
+        const bool v4Ok = ReadTcpFamily(AF_INET, out);
+        const bool v6Ok = ReadTcpFamily(AF_INET6, out);
+        out.ok = v4Ok && v6Ok;  // Retain observed rows even if only one family was readable.
     } catch (...) {
         FailTcp(out, ERROR_OUTOFMEMORY, "exception");
     }

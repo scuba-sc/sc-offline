@@ -5,6 +5,8 @@
 ### Fixed
 
 - **Blank launcher window.** On an RTX 5070 Ti with NVIDIA driver 621.40 the window stayed white: OpenGL started but never drew a frame. The launcher window and the Rust in-game menu now draw with wgpu (Direct3D 12, then Vulkan, then Windows' software renderer on a PC without a GPU driver) and fall back to OpenGL only when wgpu cannot start. `SC_OFFLINE_RENDERER=glow` or `wgpu` forces one renderer for a bug report ([troubleshooting](docs/launcher.md#troubleshooting)). The launcher exe grows by about 3 MB. The in-game menu is not run in game.
+- **Offline multiplayer settings.** One invalid or public `multiplayer_allow` entry no longer removes working LAN or VPN entries. The Rust launcher says what it skipped and keeps the game off the public internet. A peer doesn't have to be online to start offline mode.
+- **Offline startup.** When the game firewall block is verified, an unreadable TCP connection table produces a warning instead of a refusal. An observed outside-scope connection, an unverified firewall, or failed anti-cheat or target-process checks still prevents offline patching. Not run in game.
 
 ### Changed
 

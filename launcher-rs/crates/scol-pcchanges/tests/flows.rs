@@ -108,30 +108,49 @@ fn an_allow_list_widens_the_lan_rule_text_only() {
 }
 
 #[test]
-fn a_bad_allow_list_is_ignored_with_a_message() {
-    let mut sys = machine();
-    let mut w = all_wanted();
-    w.allow = "8.8.8.0/24".to_string();
-    let (rc, out) = apply(&mut sys, &w, false);
-    assert_eq!(rc, 0);
-    assert!(out.starts_with("[!] multiplayer_allow ignored (not a list of IPv4 ranges)\n"));
-    assert_eq!(
-        sys.commands()[0],
-        block(R_GAME, "out", GAME, REMOTE_DEFAULT)
-    );
+fn a_public_allow_entry_never_opens_the_game_firewall() {
+    for (value, effective) in [
+        ("203.0.113.9/32,100.64.0.0/10", "100.64.0.0/10"),
+        ("100.64.0.0/10,203.0.113.9/32", "100.64.0.0/10"),
+        ("203.0.113.9/32", ""),
+    ] {
+        let ini = format!("multiplayer_allow = {value}\n");
+        let parsed = scol_config::Config::parse(ini.as_bytes());
+        assert_eq!(parsed.config.multiplayer_allow, effective);
+        assert!(parsed.messages.iter().any(|message| message.contains("off the public internet")));
+        let mut expect = machine();
+        let mut keep = all_wanted();
+        keep.allow = effective.to_string();
+        assert_eq!(apply(&mut expect, &keep, false).0, 0);
+
+        // Exercise both the canonical launcher handoff and untrusted helper arguments.
+        for handoff in [&parsed.config.multiplayer_allow[..], value] {
+            let mut sys = machine();
+            let mut w = all_wanted();
+            w.allow = handoff.to_string();
+            let (rc, out) = apply(&mut sys, &w, false);
+            assert_eq!(rc, 0);
+            assert_eq!(sys.commands(), expect.commands());
+            if handoff == value {
+                assert!(out.contains("off the public internet"));
+            }
+        }
+    }
 }
 
 #[test]
 fn allow_list_parsing_and_ranges() {
-    assert_eq!(parse_allow_list("").unwrap().1, "");
-    let (ranges, text) = parse_allow_list(" 192.168.1.0/24 , 10.1.0.0/16").unwrap();
+    assert_eq!(parse_allow_list("", |_, _| unreachable!()).1, "");
+    let (ranges, text) = parse_allow_list(" 192.168.1.0/24 , 10.1.0.0/16", |_, _| unreachable!());
     assert_eq!(text, "192.168.1.0/24,10.1.0.0/16");
     assert_eq!(
         ranges,
         vec![(0xC0A8_0100, 0xC0A8_01FF), (0x0A01_0000, 0x0A01_FFFF)]
     );
-    assert!(parse_allow_list("8.8.8.8/32").is_none());
-    assert!(parse_allow_list("10.0.0.1/8").is_none());
+    let mut skipped = Vec::new();
+    let (ranges, text) = parse_allow_list("203.0.113.9/32,10.0.0.1/8", |entry, _| skipped.push(entry));
+    assert!(ranges.is_empty() && text.is_empty());
+    assert_eq!(skipped, [1, 2]);
     assert_eq!(blocked_outside_lan(&[]), REMOTE_DEFAULT);
 }
 
