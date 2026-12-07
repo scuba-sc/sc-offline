@@ -20,6 +20,16 @@ These are the coordinates of the 2.5.0 development line, not necessarily those o
 
 On this line the host builds from full Core source, while standalone plugins use the public `legacy` kit built from that same source. The SDK 2.5.0 label does not require an API 2 host. To target an older API 1.x minor with this kit, set `SCO_PLUGIN_TARGET_API_MINOR` or use the scaffold option `--target-api`, and guard newer calls by table extent. Core's separate Platform 3.0 work uses ABI 2 and does not change the ABI of this host.
 
+The separate Platform 3.0 launcher is the target for opt-in Wasm plugins, not
+this ABI 1.x host. On first enable, it will offer a verified prebuilt bundle
+for the exact platform and host ABI before the game starts. It will reuse the
+verified installation and accept the same bundle through verified offline
+import, without player-side Cargo or a system-wide install. The pinned Wasmtime
+adapter keeps plugin access behind host capabilities; it is not a default
+dependency or a replacement for native plugins. Promotion depends on a useful
+plugin working end to end and measured opt-in cost. This is a qualification
+plan, not shipped support.
+
 The [stable sc-offline download](https://github.com/scuba-sc/sc-offline/releases/latest) is **v0.7.7**. **v0.8.0-rc.1** and **v0.8.0-rc.2** are published pre-releases. The latest full Core SDK is **sdk-v2.4.0** and **sdk-v2.4.1-rc.1** is a published pre-release. None of those tags publishes this development line or gives it in-game acceptance.
 
 ## Published SDK 2.4.1 release candidate 1 (history)

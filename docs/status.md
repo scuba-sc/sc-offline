@@ -19,12 +19,18 @@ The firewall setting does not select the host's bind or peer policy and does
 not grant Join consent. The checks so far use fixtures, not live Windows
 Firewall or in-game acceptance. Not run in game.
 
-LAN or a private VPN remains the intended route. For future community internet
-play, the recommended design keeps the game sandbox unchanged and puts public
-network traffic in a separate multiplayer process after an explicit Join. No
-public game-process exceptions are planned without an owner decision. A missing
-or failed multiplayer component will not block offline mode. No connection to
-CIG servers, anti-cheat bypass, telemetry or account tampering is in scope.
+LAN or a private VPN remains the private multiplayer option. For community
+internet play, the project owner selected **route B** for design and lab
+qualification: a separate multiplayer program handles the authenticated,
+encrypted outside-game connection after explicit Join. The game sandbox and
+Rule 11 stay unchanged. Direct public game-process access (option A) stays
+deferred. No public service or wider playtest is authorized. Before proposing
+wider playtests, the lab must measure join and reconnect, tail latency, jitter,
+and queue/drop behavior under latency, loss and slow peers.
+
+A missing or failed multiplayer component will not block offline mode. No
+connection to CIG servers, anti-cheat bypass, telemetry or account tampering is
+in scope. Not run in game.
 
 ## Release candidate evidence (historical)
 
