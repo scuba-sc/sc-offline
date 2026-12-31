@@ -1,19 +1,19 @@
 // 5.0.205.51942 world-entry and player-spawn campaign hook set.
 //
-// Ported from the run-classic vpN driver campaign (vp269 canonical) into the
+// Ported from the campaign hook research into the
 // host, so the launcher path completes world entry and spawn without external
-// Python processes. The 35 signature rows live in sco-core
+// driver processes. The 35 signature rows live in sco-core
 // (src/game/campaign_sigs.cpp, capability offline.campaign); this file installs
 // the 18 early hooks, the 11 runtime sites and starts the worker that feeds the
 // handle map, the GameRules tag and the GrantPlayerOwnedTokens key.
 //
 // All game code is patched once from StartOffline while the game entry point is
 // held by the startup gate. The worker re-checks the patched sites for 65 s
-// after the vp runtime-set point (it only writes when a site differs) and
+// after the runtime-set point (it only writes when a site differs) and
 // otherwise only touches data (handle map entry, tag word, grant key).
 //
-// Evidence: run-classic/docs/BYPASS-5.0-COMPLETE.md (sections 2 and 4),
-// CAMPAIGN-5.0.md. Not verified beyond the recorded runs; see the docs for what
+// Evidence: the recorded offline bring-up runs,
+// the campaign status docs. Not verified beyond the recorded runs; see the docs for what
 // was and was not run in game.
 #include "campaign.h"
 
@@ -66,7 +66,7 @@ constexpr size_t kH5Cnt = 0xC78;
 constexpr size_t kTypeHits = 0xC80;
 constexpr size_t kFbHits = 0xC88;
 
-// Interoperability constants recorded for 5.0.205.51942 (vp269).
+// Interoperability constants recorded for 5.0.205.51942.
 constexpr uint64_t kPlayerGeid = 204100515959ULL; // 0x2F8556B877
 constexpr uint64_t kHandleKey = kPlayerGeid - 7;  // 0x2F8556B870
 constexpr uint64_t kKeyRoot = 0x2E90EDD001ULL;
@@ -1123,7 +1123,7 @@ static void LogSnapshot(ULONGLONG tSec) {
 }
 
 // Applies the 11 runtime rows + gate return hook + bubble hook. Called from the
-// worker at T+35 s, matching the vp driver's runtime set (~40 s after launch);
+// worker at T+35 s, matching the runtime set (~40 s after launch);
 // applying these before the game entry point ran broke frontend boot (access
 // violation at 0xA09D92, 2026-12-31).
 static bool InstallRuntimeSet() {
@@ -1166,7 +1166,7 @@ static bool InstallRuntimeSet() {
 static DWORD WINAPI CampaignWorker(LPVOID) {
   Log("[campaign] worker started");
   const ULONGLONG t0 = g_startTick;
-  // The vp driver applied its runtime set ~40 s after launch; StartOffline is a
+  // The runtime set applied ~40 s after launch; StartOffline is a
   // few seconds in.
   for (;;) {
     if (GetTickCount64() - t0 >= 35000)
@@ -1273,7 +1273,7 @@ static DWORD WINAPI CampaignWorker(LPVOID) {
     if (!noGrant && t <= 120000 && now - lastGrant >= 1500) {
       lastGrant = now;
       uint64_t go = 0, cur = 0;
-      // go = the grant object stored at the global (ONE deref, matching vp269);
+      // go = the grant object stored at the global (ONE deref, matching the recorded reference);
       // the token key lives at go+0x30D8. The earlier port dereferenced go once
       // more and wrote the player GEID into the wrong object, corrupting it;
       // the PU_All run then crashed on a later release (0x301D70).
