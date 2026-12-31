@@ -12,7 +12,7 @@ git clone --recurse-submodules https://github.com/scuba-sc/sc-offline.git
 
 In an existing clone, or after a pull that moves the pin, run `git submodule update --init`. Without it, CMake configure and `tools/check.sh` stop and say so.
 
-The embedded host is pinned to the published SDK 2.4.0 source `6106fa3639cbcc28f78a1ded8de2707de019f4d3`. CI rebuilds the combined package from that exact source and compares it with the checksum-pinned stable release archive. Standalone external-plugin jobs consume the same published stable archive through their separate SDK-only build. See [release coordinates and limits](sdk-candidate.md). Do not replace the submodule with moving `main` or copy plugin SDK headers over host source.
+The embedded host gitlink is the campaign-row development Core (sco-core #372) for this development pair; the published SDK 2.4.0 stable source remains `6106fa3639cbcc28f78a1ded8de2707de019f4d3`. CI rebuilds the combined package from that exact source and compares it with the checksum-pinned stable release archive. Standalone external-plugin jobs consume the same published stable archive through their separate SDK-only build. See [release coordinates and limits](sdk-candidate.md). Do not replace the submodule with moving `main` or copy plugin SDK headers over host source.
 
 1. Install **Visual Studio 2026** with the **Desktop development with C++** workload. It includes CMake.
 2. In Visual Studio, use **File → Open → Folder** on the repository root. Visual Studio reads `CMakeLists.txt`; pick an x64 **Release** configuration and build. Or from a Developer PowerShell:
