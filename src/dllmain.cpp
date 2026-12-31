@@ -3,6 +3,7 @@
 #include <shlwapi.h>
 #include "common.h"
 #include "patches.h"
+#include "campaign.h"
 #include "hooks.h"
 #include "teleport.h"
 #include "spawner.h"
@@ -289,6 +290,7 @@ static void StartOffline() {
     g_offline = ApplyOfflinePatches();
     if (!g_offline) return;
     InstallHooks();
+    CampaignInstall();
     if (ResolveTeleportApi()) {
         ResolveSpawnApi(g_text, g_rdata);
         ResolveNpcApi(g_text);
