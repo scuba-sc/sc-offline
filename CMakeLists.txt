@@ -119,6 +119,7 @@ add_library(dinput8 SHARED
   src/dllmain.cpp
   src/common.cpp
   src/patches.cpp
+  src/campaign.cpp
   src/hooks.cpp
   src/teleport.cpp
   src/spawner.cpp

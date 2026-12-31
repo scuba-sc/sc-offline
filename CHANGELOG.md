@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Campaign hook set (`offline.campaign`).** `src/campaign.cpp` installs the 35
+  world-entry / player-spawn hooks from the pinned Core (sco-core #372). Native
+  startup remains refused by the activation gate, so this path is **not run in
+  game**; the player spawn was reached only in a separate development run.
+
 - **Adopt the stable SDK 2.4.0 package.** The coordinated development host
   source and standalone plugin archive now use sco-core `6106fa36`; the combined
   archive is checksum- and source-verified against `sdk-v2.4.0`. Linux tutorial,
