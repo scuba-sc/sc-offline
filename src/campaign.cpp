@@ -41,7 +41,7 @@ constexpr int kCaveCount = 18;
 constexpr size_t kFakeObj =
     0x100; // fake handle-map object; [kFakeObj] = vtable
 constexpr size_t kFakeTag = 0x0FC;    // two u16 before the object: 0, 2
-constexpr size_t kFakeVt = 0x200;     // vtable (slots up to 0x7F8)
+constexpr size_t kFakeVt = 0x200;     // vtable (campaign slots through 0x8A0)
 constexpr size_t kStubB = 0xA00;      // mov al,1; ret
 constexpr size_t kStubC = 0xA10;      // mov al,1; ret
 constexpr size_t kStubD = 0xA20;      // mov rax, rdata; ret
@@ -1002,10 +1002,24 @@ static bool InstallRuntimeDirect() {
 // ---- fake handle-map object
 // --------------------------------------------------------------------
 
+// Discord 2027-01-01 02:20. +0xA58008 is outside kArenaBytes and is
+// intentionally left for a separate object rather than written out of bounds.
+constexpr size_t kFakeVtStubSlots[] = {
+    0x018, 0x030, 0x038, 0x060, 0x068, 0x070, 0x0B0, 0x160,
+    0x268, 0x6E8, 0x778, 0x7B8, 0x7D0, 0x7E0, 0x8A0, 0x010,
+    0x020, 0x028, 0x040, 0x050, 0x058, 0x078, 0x128, 0x130,
+    0x220, 0x318, 0x390, 0x6C8, 0x6F0, 0x6F8, 0x700, 0x720,
+    0x7F8,
+};
+
 static void SetupFakeObject() {
   auto w64 = [](uint8_t *p, uint64_t v) { memcpy(p, &v, 8); };
   auto w16 = [](uint8_t *p, uint16_t v) { memcpy(p, &v, 2); };
   uint8_t *A = g_arena;
+  for (size_t slot : kFakeVtStubSlots) {
+    w64(A + kFakeVt + slot,
+        static_cast<uint64_t>(reinterpret_cast<uintptr_t>(A + kStubE)));
+  }
   w64(A + kFakeObj,
       static_cast<uint64_t>(reinterpret_cast<uintptr_t>(A + kFakeVt)));
   w16(A + kFakeTag, 0);
